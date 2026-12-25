@@ -1099,6 +1099,14 @@ list.repo-tree > row.commit-file {
   min-height: 0;
   padding: 0;
 }
+list.repo-tree .files-tree-guide {
+  color: @borders;
+}
+list.repo-tree > row.commit-file.selected .files-tree-guide,
+list.repo-tree > row.commit-file.drop-hover .files-tree-guide,
+list.repo-tree > row.commit-file.nav-cursor .files-tree-guide {
+  color: @accent_fg_color;
+}
 list.repo-tree button.files-folder-arrow,
 list.repo-tree button.files-folder-arrow:hover,
 list.repo-tree button.files-folder-arrow:active {
@@ -1122,6 +1130,25 @@ list.repo-tree .commit-file-name.files-uncommitted {
 }
 list.repo-tree .commit-file-name.files-ignored {
   opacity: 0.55;
+}
+list.repo-tree > row.commit-file.files-compressing .commit-file-name,
+list.repo-tree > row.commit-file.files-compressing.selected .commit-file-name,
+list.repo-tree > row.commit-file.files-compressing.drop-hover .commit-file-name {
+  color: @insensitive_fg_color;
+}
+list.repo-tree > row.commit-file.files-compressing progressbar.files-compress-bar,
+list.repo-tree > row.commit-file.files-compressing progressbar.files-compress-bar trough,
+list.repo-tree > row.commit-file.files-compressing progressbar.files-compress-bar progress {
+  min-height: 2px;
+  border: none;
+  border-radius: 0;
+}
+statuspage.compress-card .icon,
+statuspage.zip-facts .icon {
+  opacity: 0.72;
+}
+list.repo-tree > row.commit-file.files-compressing progressbar.files-compress-bar progress {
+  background-color: @accent_color;
 }
 list.repo-tree .commit-file-name.files-local-only {
   color: @success_color;
@@ -1924,7 +1951,19 @@ button.flat.circular.file-versions {
   transition: background-color 160ms ease;
 }
 
+button.flat.circular.file-measure {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  background-color: alpha(@theme_fg_color, 0.08);
+  transition: background-color 160ms ease;
+}
+
 button.flat.circular.file-versions:checked {
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
+button.flat.circular.file-measure:checked {
   background-color: alpha(@theme_fg_color, 0.16);
 }
 
@@ -2002,6 +2041,7 @@ button.flat.file-nav-back:hover,
 button.flat.file-nav-forward:hover,
 button.flat.circular.md-index-toggle:hover,
 button.flat.circular.file-versions:hover,
+button.flat.circular.file-measure:hover,
 button.flat.circular.file-action-save:hover,
 button.flat.circular.file-versions-tool:hover,
 button.flat.circular.file-versions-changes:hover,
@@ -2016,6 +2056,7 @@ button.flat.file-nav-back:active,
 button.flat.file-nav-forward:active,
 button.flat.circular.md-index-toggle:active,
 button.flat.circular.file-versions:active,
+button.flat.circular.file-measure:active,
 button.flat.circular.file-action-save:active,
 button.flat.circular.file-versions-tool:active,
 button.flat.circular.file-versions-changes:active,
@@ -2028,6 +2069,8 @@ button.flat.circular.md-index-toggle:checked:hover,
 button.flat.circular.md-index-toggle:checked:active,
 button.flat.circular.file-versions:checked:hover,
 button.flat.circular.file-versions:checked:active,
+button.flat.circular.file-measure:checked:hover,
+button.flat.circular.file-measure:checked:active,
 button.flat.circular.file-versions-changes:checked:hover,
 button.flat.circular.file-versions-changes:checked:active,
 button.flat.circular.preview-hunk-toggle:checked:hover,

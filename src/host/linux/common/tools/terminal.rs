@@ -65,17 +65,21 @@ pub const XTERM_TITLE_TERMPROP: &str = "xterm.title";
 
 const TERMINAL_CSS: &str = "vte-terminal.tools-terminal { padding: 8px; }";
 
-/// Tab child: VTE when `repo` is Some, else a non-PTY empty page.
+/// Tab child: a new VTE when `cwd` is Some, else a non-PTY empty page.
+///
+/// Each call starts a new process in that directory. It does not change a
+/// tab that is already running.
 pub fn tools_tab_child(
-    repo: Option<&Path>,
+    directory: Option<&Path>,
+    startup: Option<&str>,
     live_pty: &Rc<Cell<u32>>,
     serial: u32,
     shell_pids: &Rc<RefCell<HashMap<u32, i32>>>,
 ) -> gtk::Widget {
-    if !pane::terminal_should_spawn(repo) {
+    if !pane::terminal_should_spawn(directory) {
         return empty_page();
     }
-    let Some(cwd) = pane::terminal_cwd(repo) else {
+    let Some(cwd) = pane::terminal_cwd(directory) else {
         return empty_page();
     };
     let Some(cwd_str) = cwd.to_str() else {
@@ -104,12 +108,20 @@ pub fn tools_tab_child(
     });
 
     let argv = [shell_str];
+    let startup_bytes = startup.map(|line| {
+        let mut bytes = line.as_bytes().to_vec();
+        bytes.push(b'\n');
+        bytes
+    });
     let dark = adw::StyleManager::default().is_dark();
     let colorfgbg = format!("COLORFGBG={}", theme::vte_colorfgbg(dark));
     let envv = [colorfgbg.as_str()];
     let live_pty_spawn = live_pty.clone();
     let pids_spawn = shell_pids.clone();
+    let term_spawn = term.clone();
     // Extra env is merged with the parent environment (PATH, TERM from VTE).
+    // The source line is written to that shell once it exists, so the prompt
+    // update stays in the shell the user is looking at.
     term.spawn_async(
         vte4::PtyFlags::DEFAULT,
         Some(cwd_str),
@@ -122,6 +134,9 @@ pub fn tools_tab_child(
         move |result| match result {
             Ok(pid) => {
                 pids_spawn.borrow_mut().insert(serial, pid.0);
+                if let Some(bytes) = startup_bytes {
+                    term_spawn.feed_child(&bytes);
+                }
             }
             Err(_) => release_live_pty(&live_pty_spawn, &held),
         },

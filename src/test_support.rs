@@ -6,11 +6,11 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, Once, OnceLock};
 use std::thread::ThreadId;
 
 use gtk::glib::object::Cast;
-use gtk::prelude::{GtkWindowExt, IsA, WidgetExt};
+use gtk::prelude::{GtkWindowExt, IsA, NativeExt, WidgetExt};
 
 struct Slot {
     id: u64,
@@ -82,13 +82,15 @@ fn window_slots() -> usize {
 }
 
 /// Hold for the whole window-test body. The outermost guard closes any window
-/// still open, then lets the next waiting test present.
+/// still open, drains the main loop that is already queued, then lets the next
+/// waiting test present.
 #[must_use = "drop the permit only when the test body ends"]
 pub struct WindowPermit {
     active: bool,
 }
 
 pub fn window_permit() -> WindowPermit {
+    install_suite_context();
     static PROGRAM_NAME: OnceLock<()> = OnceLock::new();
     PROGRAM_NAME.get_or_init(|| {
         if gtk::glib::prgname().is_none() {
@@ -134,11 +136,102 @@ impl Drop for WindowPermit {
             return;
         }
         close_open_slots();
+        close_remaining_toplevels();
+        drain_after_release();
         {
             let mut state = gate_lock();
             state.owners.remove(&id);
         }
         GATE_WAIT.notify_all();
+    }
+}
+
+/// A panic prints this once, before the assertion. No clipboard text.
+fn install_suite_context() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(print_suite_context));
+            previous(info);
+        }));
+    });
+}
+
+fn print_suite_context() {
+    if !gtk::is_initialized_main_thread() {
+        return;
+    }
+    eprintln!("{}", suite_context_line());
+}
+
+fn suite_context_line() -> String {
+    let mut visible = 0usize;
+    let mut active = false;
+    for widget in gtk::Window::list_toplevels() {
+        let Ok(window) = widget.downcast::<gtk::Window>() else {
+            continue;
+        };
+        if window.is_visible() {
+            visible += 1;
+        }
+        if window.is_active() {
+            active = true;
+        }
+    }
+    let active = if active { "yes" } else { "no" };
+    format!(
+        "suite-context: toplevels {visible} visible, active {active}, clipboard formats {}",
+        clipboard_formats()
+    )
+}
+
+fn clipboard_formats() -> String {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return "unavailable".to_string();
+    };
+    let formats = gtk::gdk::prelude::DisplayExt::clipboard(&display).formats();
+    let mut names: Vec<String> = formats
+        .mime_types()
+        .into_iter()
+        .map(|name| name.to_string())
+        .collect();
+    names.sort();
+    if names.is_empty() {
+        "none".to_string()
+    } else {
+        names.join(",")
+    }
+}
+
+fn close_remaining_toplevels() {
+    if !gtk::is_initialized_main_thread() {
+        return;
+    }
+    let windows: Vec<gtk::Window> = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast().ok())
+        .collect();
+    for window in &windows {
+        close_now(window);
+    }
+}
+
+/// Run queued main-context work after the toplevels are closed.
+///
+/// Stops after 80 iterations. A source that queues itself again is left for
+/// the next test rather than failing the one that just finished.
+fn drain_after_release() {
+    if !gtk::is_initialized_main_thread() {
+        return;
+    }
+    let _pump = enter_pump();
+    let ctx = gtk::glib::MainContext::default();
+    for _ in 0..80 {
+        if !ctx.pending() {
+            return;
+        }
+        let _ = ctx.iteration(false);
     }
 }
 
@@ -256,6 +349,7 @@ struct PumpGuard {
 }
 
 fn enter_pump() -> PumpGuard {
+    install_suite_context();
     let id = std::thread::current().id();
     let mut state = PUMP.lock().unwrap_or_else(|err| err.into_inner());
     loop {
@@ -361,6 +455,53 @@ pub fn try_pump_until_for(ms: u64, mut ready: impl FnMut() -> bool) -> bool {
     ready()
 }
 
+/// Hide any other mapped toplevel, then present `window` until it is active.
+///
+/// A long GTK run can leave an earlier toplevel mapped. `present` does not
+/// move the seat, so a later `has_focus` stays false.
+pub fn activate_test_window(window: &gtk::Window) {
+    let host = window.clone();
+    pump_until("the test window is active", move || {
+        nudge_active(&host);
+        host.is_active()
+    });
+}
+
+/// [`activate_test_window`], then move keyboard focus to `widget`.
+pub fn claim_keyboard_focus(window: &gtk::Window, widget: &impl IsA<gtk::Widget>) {
+    let host = window.clone();
+    let target = widget.clone().upcast::<gtk::Widget>();
+    pump_until("the widget has keyboard focus", move || {
+        nudge_active(&host);
+        if !target.has_focus() {
+            let _ = target.grab_focus();
+        }
+        host.is_active() && target.has_focus()
+    });
+}
+
+fn nudge_active(host: &gtk::Window) {
+    if host.is_active() {
+        return;
+    }
+    for other in gtk::Window::list_toplevels() {
+        let Ok(other) = other.downcast::<gtk::Window>() else {
+            continue;
+        };
+        if other != *host && other.is_visible() {
+            other.set_visible(false);
+        }
+    }
+    host.present();
+    let Some(surface) = host.surface() else {
+        return;
+    };
+    let Ok(top) = surface.downcast::<gtk::gdk::Toplevel>() else {
+        return;
+    };
+    gtk::gdk::prelude::ToplevelExt::focus(&top, gtk::gdk::CURRENT_TIME);
+}
+
 /// Run the main loop for about `ms` milliseconds.
 ///
 /// Use this when the wait itself is the assertion, such as a lookup that must
@@ -398,4 +539,39 @@ pub fn drain_pending() {
         !ctx.pending(),
         "drain_pending left queued main-context work after 80 iterations"
     );
+}
+
+#[gtk::test]
+fn permit_drop_drains_a_queued_idle_and_closes_an_untracked_window() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let _ = adw::init();
+    let ran = Rc::new(Cell::new(false));
+    let flag = Rc::clone(&ran);
+    gtk::glib::idle_add_local(move || {
+        flag.set(true);
+        gtk::glib::ControlFlow::Break
+    });
+    let window = {
+        let _permit = window_permit();
+        let window = gtk::Window::new();
+        window.present();
+        window
+    };
+    assert!(ran.get(), "permit drop drains queued main-context work");
+    assert!(
+        !window.is_visible(),
+        "permit drop closes a toplevel it did not adopt"
+    );
+}
+
+#[gtk::test]
+fn suite_context_line_names_visible_toplevels_and_clipboard_formats() {
+    let _ = adw::init();
+    let line = suite_context_line();
+    assert!(line.starts_with("suite-context: toplevels "), "{line}");
+    assert!(line.contains(" visible, active "), "{line}");
+    assert!(line.contains(", clipboard formats "), "{line}");
+    assert!(!line.contains('\n'), "{line}");
 }

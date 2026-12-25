@@ -45,6 +45,7 @@ use crate::host::linux::common::markdown::printer as md_print;
 #[cfg(test)]
 use crate::host::linux::common::markdown::split as md_split;
 pub(crate) use crate::host::linux::common::markdown::split::*;
+pub(crate) use crate::preview::media_view::MeasureEscape;
 use crate::worktree::pins;
 pub(crate) use pins::ensure_root_readme_pin;
 #[cfg(test)]
@@ -191,6 +192,12 @@ pub(crate) struct EditorPane {
     tally_spin: gtk::Spinner,
     tally_spin_gen: Rc<Cell<u64>>,
     binary: adw::StatusPage,
+    /// Preview Extract on a zip. The Files window installs this.
+    zip_extract: Rc<RefCell<Option<Rc<dyn Fn(PathBuf)>>>>,
+    /// Bumps when another zip preview starts, so a late read does not paint.
+    zip_report_gen: Rc<Cell<u64>>,
+    /// Cancel or Extract. Sits at the bottom of the preview, outside the centered figures.
+    zip_action: gtk::Box,
     media: MediaView,
     preview_host: registry::PreviewHost,
     pub(crate) header: gtk::Label,
@@ -304,6 +311,7 @@ pub(crate) struct EditorPane {
     pub(crate) versions_index: Rc<Cell<usize>>,
     versions_syncing: Rc<Cell<bool>>,
     pub(crate) versions_sizer: gtk::Box,
+    image_measure: gtk::ToggleButton,
     pdf_settings: gtk::MenuButton,
     pub(crate) pdf_settings_sizer: gtk::Box,
     pub(crate) gitignore: GitignoreSync,
@@ -841,6 +849,8 @@ impl EditorPane {
         header_bar.append(&editor_load_label);
         let md_helper = md_helper::build();
         let versions = header_versions_button();
+        let image_measure = header_measure_button();
+        let image_measure_syncing = Rc::new(Cell::new(false));
         let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         versions_sizer.add_css_class("file-versions-sizer");
         versions_sizer.set_valign(gtk::Align::Center);
@@ -959,6 +969,8 @@ impl EditorPane {
         header_row.set_clip_overlay(&pdf_settings, false);
         header_row.add_overlay(&versions);
         header_row.set_clip_overlay(&versions, false);
+        header_row.add_overlay(&image_measure);
+        header_row.set_clip_overlay(&image_measure, false);
         header_row.add_overlay(&gitignore.button);
         header_row.set_clip_overlay(&gitignore.button, false);
         header_row.add_overlay(&md_mode);
@@ -1267,7 +1279,9 @@ impl EditorPane {
                     (gitignore_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-pdf-settings") {
                     (pdf_settings_sizer.compute_bounds(overlay)?, false)
-                } else if child.has_css_class("file-versions") {
+                } else if child.has_css_class("file-versions")
+                    || child.has_css_class("file-measure")
+                {
                     (versions_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-actions") {
                     (file_actions_sizer.compute_bounds(overlay)?, false)
@@ -1637,6 +1651,26 @@ impl EditorPane {
         binary_open.set_hexpand(false);
         binary.set_child(Some(&binary_open));
         let media = MediaView::new();
+        {
+            let button = image_measure.clone();
+            let syncing = image_measure_syncing.clone();
+            media.connect_measure_mode(move |on| {
+                if button.is_active() == on {
+                    return;
+                }
+                syncing.set(true);
+                button.set_active(on);
+                syncing.set(false);
+            });
+            let media_for_button = media.clone();
+            let syncing = image_measure_syncing.clone();
+            image_measure.connect_toggled(move |button| {
+                if syncing.get() {
+                    return;
+                }
+                media_for_button.set_measure_mode(button.is_active());
+            });
+        }
         let md_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         md_box.add_css_class("repo-md");
         md_box.set_hexpand(true);
@@ -1758,6 +1792,12 @@ impl EditorPane {
         data_page.set_vexpand(true);
         data_page.set_child(Some(&empty));
         data_page.add_overlay(&repo_search_open);
+        let zip_action = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        zip_action.set_halign(gtk::Align::Center);
+        zip_action.set_valign(gtk::Align::End);
+        zip_action.set_margin_bottom(24);
+        zip_action.set_visible(false);
+        data_page.add_overlay(&zip_action);
         repo_pages.add_named(&data_page, Some("data"));
         let repo_search_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
         repo_search_host.set_hexpand(true);
@@ -1998,6 +2038,9 @@ impl EditorPane {
             tally_spin,
             tally_spin_gen: Rc::new(Cell::new(0)),
             binary,
+            zip_extract: Rc::new(RefCell::new(None)),
+            zip_report_gen: Rc::new(Cell::new(0)),
+            zip_action,
             media,
             preview_host: registry::PreviewHost::new(),
             header,
@@ -2087,6 +2130,7 @@ impl EditorPane {
             versions_index: Rc::new(Cell::new(0)),
             versions_syncing: Rc::new(Cell::new(false)),
             versions_sizer,
+            image_measure,
             pdf_settings,
             pdf_settings_sizer,
             gitignore,
@@ -2246,13 +2290,23 @@ impl EditorPane {
         let open_root = pane.native_root.clone();
         let open_fallback = pane.edited_root.clone();
         let open_parent = binary_open.clone();
+        let zip_extract = pane.zip_extract.clone();
         binary_open.connect_clicked(move |_| {
             let rel = open_rel.borrow().clone();
+            let Some(rel) = rel else {
+                return;
+            };
+            if crate::worktree::compress::is_zip_name(&rel) {
+                if let Some(extract) = zip_extract.borrow().clone() {
+                    extract(rel);
+                }
+                return;
+            }
             let root = open_root
                 .borrow()
                 .clone()
                 .or_else(|| open_fallback.borrow().clone());
-            if let (Some(rel), Some(root)) = (rel, root) {
+            if let Some(root) = root {
                 crate::host::linux::common::preview::launch::present_native_open(
                     open_parent.upcast_ref(),
                     &root,
@@ -3142,8 +3196,14 @@ impl EditorPane {
             self.tools_overlay.get() && !self.tools_wide.get(),
             self.markdown_preview_shown(),
         );
-        self.versions.set_visible(chrome);
+        let still = has_file && !is_dir && self.media.is_still_image();
+        let show_measure = image_header_measure_shown(chrome, still);
+        self.versions.set_visible(chrome && !show_measure);
+        self.image_measure.set_visible(show_measure);
         self.versions_sizer.set_visible(chrome);
+        if !still && self.media.measure_is_on() {
+            self.media.set_measure_mode(false);
+        }
         let versions_tip = if pdf && chrome {
             versions_pdf_tooltip().to_string()
         } else {
@@ -4469,6 +4529,22 @@ impl EditorPane {
     }
 
     /// Forget one deleted worktree path and any buffer stored under it.
+    /// The open file is gone. Clear that path without dropping undo for other files.
+    pub(crate) fn close_missing_open_file(&self, rel: &Path) {
+        if self.current_rel.borrow().as_deref() != Some(rel) {
+            return;
+        }
+        self.cancel_autosave();
+        self.hide_find();
+        self.clear_buffer();
+        self.set_path_header("", None);
+        self.current_rel.borrow_mut().take();
+        self.sync_gitignore_button(None);
+        self.pages.set_visible_child_name("none");
+        self.sync_undo_redo();
+        self.release_buffer_lease_if_empty();
+    }
+
     pub(crate) fn drop_undo_path(&self, rel: &Path) {
         let keys: Vec<PathBuf> = self
             .undo_files
@@ -9055,6 +9131,42 @@ impl EditorPane {
         }
     }
 
+    pub(crate) fn show_status_child(&self, title: &str, icon: &str, child: &gtk::Widget) {
+        self.prepare_empty_page(title, "");
+        self.empty.set_icon_name(Some(icon));
+        self.empty.set_child(Some(child));
+    }
+
+    /// Dim the zipper icon the same way as the repository report, without that report's search button.
+    pub(crate) fn note_compress_card(&self) {
+        self.empty.add_css_class("compress-card");
+    }
+
+    /// Park Cancel or Extract at the bottom, so it does not lift the centered figures.
+    pub(crate) fn place_zip_action(&self, button: &gtk::Button) {
+        self.clear_zip_action();
+        button.set_halign(gtk::Align::Center);
+        self.zip_action.append(button);
+        self.zip_action.set_visible(true);
+    }
+
+    fn clear_zip_action(&self) {
+        while let Some(child) = self.zip_action.first_child() {
+            self.zip_action.remove(&child);
+        }
+        self.zip_action.set_visible(false);
+    }
+
+    #[must_use]
+    pub(crate) fn status_is_compress_card(&self) -> bool {
+        self.empty.has_css_class("compress-card")
+            && self.pages.visible_child_name().as_deref() == Some("none")
+            && self
+                .empty
+                .child()
+                .is_some_and(|child| child.has_css_class("compress-card"))
+    }
+
     pub(crate) fn show_none(&self, title: &str, description: &str) {
         self.prepare_empty_page(title, description);
         self.empty.set_child(None::<&gtk::Widget>);
@@ -9207,6 +9319,7 @@ impl EditorPane {
         self.path_slot.set_can_target(false);
         self.header_pin.set_visible(false);
         self.versions.set_visible(false);
+        self.image_measure.set_visible(false);
         self.versions_sizer.set_visible(false);
         self.undo.set_visible(false);
         self.undo_sizer.set_visible(false);
@@ -9527,6 +9640,9 @@ impl EditorPane {
         }
         self.dismiss_tally_spinner();
         self.empty.remove_css_class("repo-data-hero");
+        self.empty.remove_css_class("compress-card");
+        self.empty.remove_css_class("zip-facts");
+        self.clear_zip_action();
         // Search is the visible preview. Refresh the figures underneath it
         // without leaving that page or dropping the file it covers.
         if self.repo_search_showing() {
@@ -9681,6 +9797,29 @@ impl EditorPane {
         });
     }
 
+    pub(crate) fn on_zip_extract(&self, extract: Rc<dyn Fn(PathBuf)>) {
+        *self.zip_extract.borrow_mut() = Some(extract);
+    }
+
+    fn sync_binary_action(&self, rel: &Path) {
+        let zip = crate::worktree::compress::is_zip_name(rel);
+        self.binary.set_icon_name(Some(if zip {
+            "package-x-generic-symbolic"
+        } else {
+            "folder-documents-symbolic"
+        }));
+        let Some(button) = self
+            .binary
+            .child()
+            .and_then(|child| child.downcast::<gtk::Button>().ok())
+        else {
+            return;
+        };
+        let label = if zip { "Extract" } else { "Open" };
+        button.set_label(label);
+        button.set_tooltip_text(Some(label));
+    }
+
     pub(crate) fn note_native_root(&self, root: &Path) {
         *self.native_root.borrow_mut() = Some(root.to_path_buf());
     }
@@ -9692,6 +9831,10 @@ impl EditorPane {
         abs_tooltip: Option<&str>,
         message: &str,
     ) {
+        if crate::worktree::compress::is_zip_name(rel) {
+            self.show_zip_facts(rel, display_path, abs_tooltip);
+            return;
+        }
         if self.compare_exit_can_slide() {
             let pane = self.clone();
             let rel = rel.to_path_buf();
@@ -9712,6 +9855,7 @@ impl EditorPane {
         self.sync_gitignore_button(None);
         self.refresh_edited_menu();
         self.binary.set_description(Some(message));
+        self.sync_binary_action(rel);
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
         self.drop_markdown_preview();
@@ -9758,6 +9902,208 @@ impl EditorPane {
             return false;
         }
         self.finish_media_page(rel, display_path, abs_tooltip, PreviewKind::Raster, false);
+        true
+    }
+
+    /// Finished zip. Same two bands as the compress card, with the final sizes.
+    fn show_zip_facts(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
+        if self.compare_exit_can_slide() {
+            let pane = self.clone();
+            let rel = rel.to_path_buf();
+            let display_path = display_path.to_string();
+            let tooltip = abs_tooltip.map(str::to_string);
+            self.play_compare_close_slide(Rc::new(move || {
+                pane.show_zip_facts(&rel, &display_path, tooltip.as_deref());
+            }));
+            return;
+        }
+        if self.zip_facts_showing(rel) {
+            return;
+        }
+        let gen = self.zip_report_gen.get().wrapping_add(1);
+        self.zip_report_gen.set(gen);
+        let title = rel
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(display_path);
+        let (files, files_value) = Self::tally_value_metric("Files", "…");
+        let (saved, saved_value) = Self::tally_value_metric("Saved", "…");
+        let (source, source_value) = Self::tally_value_metric("Source", "…");
+        let (plain, plain_value) = Self::tally_value_metric("Uncompressed", "…");
+        let (zip_size, zip_value) = Self::tally_value_metric("Compressed", "…");
+        let (ratio, ratio_value) = Self::tally_value_metric("Ratio", "…");
+        let figures = gtk::Box::new(gtk::Orientation::Vertical, 18);
+        figures.set_halign(gtk::Align::Center);
+        figures.set_hexpand(true);
+        figures.set_can_focus(false);
+        figures.add_css_class("tally-figures");
+        figures.add_css_class("zip-facts");
+        figures.append(&Self::tally_value_band(&[files, saved, source]));
+        figures.append(&Self::tally_value_band(&[plain, zip_size, ratio]));
+        let button = self.zip_extract_button();
+        self.show_status_child(title, "package-x-generic-symbolic", figures.upcast_ref());
+        self.empty.add_css_class("zip-facts");
+        self.place_zip_action(&button);
+        self.set_path_header(display_path, abs_tooltip);
+        self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.sync_gitignore_button(None);
+        self.refresh_edited_menu();
+        self.sync_file_versions(false, false);
+        self.sync_file_nav();
+        self.sync_undo_redo();
+        self.sync_markdown_print_chord();
+        self.spawn_zip_facts(
+            rel,
+            gen,
+            files_value,
+            saved_value,
+            source_value,
+            plain_value,
+            zip_value,
+            ratio_value,
+        );
+    }
+
+    fn zip_facts_showing(&self, rel: &Path) -> bool {
+        self.current_rel.borrow().as_deref() == Some(rel)
+            && self.empty.has_css_class("zip-facts")
+            && self.pages.visible_child_name().as_deref() == Some("none")
+            && self
+                .empty
+                .child()
+                .is_some_and(|child| child.has_css_class("zip-facts"))
+    }
+
+    fn zip_extract_button(&self) -> gtk::Button {
+        let button = gtk::Button::with_label("Extract");
+        button.set_halign(gtk::Align::Center);
+        let pane = self.clone();
+        button.connect_clicked(move |_| {
+            let Some(rel) = pane.current_rel.borrow().clone() else {
+                return;
+            };
+            let Some(extract) = pane.zip_extract.borrow().clone() else {
+                return;
+            };
+            extract(rel);
+        });
+        button
+    }
+
+    fn spawn_zip_facts(
+        &self,
+        rel: &Path,
+        gen: u64,
+        files: gtk::Label,
+        saved: gtk::Label,
+        source: gtk::Label,
+        plain: gtk::Label,
+        zip_size: gtk::Label,
+        ratio: gtk::Label,
+    ) {
+        let Some(root) = self.native_root.borrow().clone() else {
+            Self::paint_zip_facts_missing(&files, &saved, &source, &plain, &zip_size, &ratio);
+            return;
+        };
+        let rel = rel.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::worktree::compress::read_zip_facts(&root, &rel));
+        });
+        let pane = self.clone();
+        glib::timeout_add_local(Duration::from_millis(40), move || {
+            if pane.zip_report_gen.get() != gen {
+                return glib::ControlFlow::Break;
+            }
+            match rx.try_recv() {
+                Ok(Ok(facts)) => {
+                    files.set_label(&crate::worktree::compress::files_label(facts.files));
+                    saved.set_label(&crate::worktree::compress::saved_label(&facts));
+                    source.set_label(&facts.source);
+                    plain.set_label(&crate::workdir::format_byte_size(facts.uncompressed));
+                    zip_size.set_label(&crate::workdir::format_byte_size(facts.compressed));
+                    ratio.set_label(&crate::worktree::compress::size_share_label(
+                        facts.compressed,
+                        facts.uncompressed,
+                    ));
+                    glib::ControlFlow::Break
+                }
+                Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Self::paint_zip_facts_missing(
+                        &files, &saved, &source, &plain, &zip_size, &ratio,
+                    );
+                    glib::ControlFlow::Break
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            }
+        });
+    }
+
+    fn paint_zip_facts_missing(
+        files: &gtk::Label,
+        saved: &gtk::Label,
+        source: &gtk::Label,
+        plain: &gtk::Label,
+        zip_size: &gtk::Label,
+        ratio: &gtk::Label,
+    ) {
+        for label in [files, saved, source, plain, zip_size, ratio] {
+            label.set_label("—");
+        }
+    }
+
+    fn tally_value_metric(caption: &str, value: &str) -> (gtk::Box, gtk::Label) {
+        let metric = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        metric.set_halign(gtk::Align::Center);
+        metric.set_can_focus(false);
+        metric.add_css_class("tally-metric");
+        let caption_label = gtk::Label::new(Some(caption));
+        caption_label.add_css_class("dim-label");
+        caption_label.add_css_class("caption");
+        caption_label.set_halign(gtk::Align::Center);
+        let value_label = gtk::Label::new(Some(value));
+        value_label.add_css_class("tally-value");
+        value_label.set_halign(gtk::Align::Center);
+        metric.append(&caption_label);
+        metric.append(&value_label);
+        (metric, value_label)
+    }
+
+    fn tally_value_band(metrics: &[gtk::Box]) -> adw::WrapBox {
+        let band = adw::WrapBox::new();
+        band.set_halign(gtk::Align::Center);
+        band.set_hexpand(true);
+        band.set_align(0.5);
+        band.set_justify(adw::JustifyMode::None);
+        band.set_child_spacing(24);
+        band.set_line_spacing(8);
+        band.set_wrap_policy(adw::WrapPolicy::Natural);
+        band.set_can_focus(false);
+        band.add_css_class("tally-band");
+        for metric in metrics {
+            band.append(metric);
+        }
+        band
+    }
+
+    pub(crate) fn set_image_file_commands(
+        &self,
+        commands: crate::preview::media_view::ImageFileCommands,
+    ) {
+        self.media.set_image_file_commands(commands);
+    }
+
+    /// Escape while Measure is on. A rectangle clears first. The next press releases the file.
+    pub(crate) fn image_measure_escape(&self) -> crate::preview::media_view::MeasureEscape {
+        self.media.measure_escape()
+    }
+
+    /// Plain M while a still image is open. Other files leave the key alone.
+    pub(crate) fn toggle_image_measure(&self) -> bool {
+        if !self.media.is_still_image() {
+            return false;
+        }
+        self.media.set_measure_mode(!self.media.measure_is_on());
         true
     }
 
@@ -12088,6 +12434,21 @@ fn header_pdf_settings_button() -> gtk::MenuButton {
         .visible(false)
         .build();
     btn.update_property(&[gtk::accessible::Property::Label("PDF settings")]);
+    btn
+}
+
+fn header_measure_button() -> gtk::ToggleButton {
+    let image = gtk::Image::from_icon_name("ruler-right-symbolic");
+    image.set_pixel_size(16);
+    let btn = gtk::ToggleButton::builder()
+        .child(&image)
+        .has_frame(false)
+        .tooltip_text(chrome::tooltip_with_shortcut("Measure", "M"))
+        .css_classes(["flat", "circular", "file-measure"])
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label("Measure".into())]);
     btn
 }
 

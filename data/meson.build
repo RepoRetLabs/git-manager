@@ -143,6 +143,7 @@ install_data(
   'icons/Adwaita/archive/package-x-generic-symbolic.svg',
   'icons/Adwaita/navigation/pan-down-symbolic.svg',
   'icons/Adwaita/navigation/pan-end-symbolic.svg',
+  'icons/Adwaita/view/ruler-right-symbolic.svg',
   'icons/Adwaita/library/selection-mode-symbolic.svg',
   'icons/Adwaita/chrome/system-search-symbolic.svg',
   'icons/Adwaita/settings/system-diagnostics-symbolic.svg',

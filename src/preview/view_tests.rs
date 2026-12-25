@@ -2,6 +2,186 @@ use super::*;
 use crate::preview::media::PreviewKind;
 
 #[test]
+fn measure_drag_reports_image_pixels() {
+    let span = measure_pixel_span(
+        100.0,
+        50.0,
+        100.0,
+        50.0,
+        MediaLayout::Zoom,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        10.0,
+        10.0,
+        30.0,
+        25.0,
+    )
+    .expect("span");
+    assert_eq!(
+        span.0,
+        MeasuredPixels {
+            width: 20,
+            height: 15
+        }
+    );
+    assert_eq!(span.1, (10.0, 10.0, 20.0, 15.0));
+    assert!(measure_pixel_span(
+        100.0,
+        50.0,
+        100.0,
+        50.0,
+        MediaLayout::Zoom,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        10.0,
+        10.0,
+        10.2,
+        10.2,
+    )
+    .is_none());
+    let doubled = measure_pixel_span(
+        50.0,
+        25.0,
+        100.0,
+        50.0,
+        MediaLayout::Zoom,
+        2.0,
+        0.0,
+        0.0,
+        2.0,
+        20.0,
+        20.0,
+        60.0,
+        50.0,
+    )
+    .expect("logical pixels");
+    assert_eq!(
+        doubled.0,
+        MeasuredPixels {
+            width: 40,
+            height: 30
+        }
+    );
+}
+
+#[test]
+fn measure_handles_move_and_resize() {
+    let rect = (10.0, 20.0, 40.0, 30.0);
+    assert_eq!(
+        measure_grip_at(rect, 10.0, 20.0, MEASURE_GRIP_PX),
+        Some(MeasureGrip::NorthWest)
+    );
+    assert_eq!(
+        measure_grip_at(rect, 50.0, 35.0, MEASURE_GRIP_PX),
+        Some(MeasureGrip::East)
+    );
+    assert_eq!(
+        measure_grip_at(rect, 25.0, 30.0, MEASURE_GRIP_PX),
+        Some(MeasureGrip::Body)
+    );
+    assert_eq!(measure_grip_at(rect, 0.0, 0.0, MEASURE_GRIP_PX), None);
+    assert_eq!(
+        measure_translate(rect, 100.0, -40.0, 80.0, 60.0),
+        (40.0, 0.0, 40.0, 30.0)
+    );
+    assert_eq!(
+        measure_resize(rect, MeasureGrip::East, 70.0, 20.0, 80.0, 60.0),
+        (10.0, 20.0, 60.0, 30.0)
+    );
+    assert_eq!(
+        measure_rect_pixels((10.0, 20.0, 20.0, 15.0), 2.0),
+        MeasuredPixels {
+            width: 40,
+            height: 30
+        }
+    );
+}
+
+#[test]
+fn measure_margins_count_each_open_side() {
+    assert_eq!(
+        measure_margin_pixels((10.0, 4.0, 30.0, 20.0), 100.0, 50.0, 1.0),
+        MeasureMargins {
+            top: 4,
+            right: 60,
+            bottom: 26,
+            left: 10,
+        }
+    );
+    assert_eq!(
+        measure_margin_pixels((10.0, 4.0, 20.0, 6.0), 100.0, 80.0, 2.0),
+        MeasureMargins {
+            top: 8,
+            right: 140,
+            bottom: 140,
+            left: 20,
+        }
+    );
+    let flush = measure_margin_pixels((0.0, 0.0, 100.0, 50.0), 100.0, 50.0, 1.0);
+    assert_eq!(flush.top, 0);
+    assert_eq!(flush.right, 0);
+    assert_eq!(flush.bottom, 0);
+    assert_eq!(flush.left, 0);
+}
+
+#[test]
+fn measure_gap_chips_sit_in_the_open_margin() {
+    let image = (0.0, 0.0, 200.0, 100.0);
+    let selection = (20.0, 10.0, 80.0, 40.0);
+    let chip = Some((10.0, 8.0));
+    let places = measure_gap_places(image, selection, chip, chip, chip, chip);
+    assert_eq!(places.top, Some((55.0, 1.0)));
+    assert_eq!(places.left, Some((5.0, 26.0)));
+    assert_eq!(places.right, Some((145.0, 26.0)));
+    assert_eq!(places.bottom, Some((55.0, 71.0)));
+    let flush = measure_gap_places(image, (0.0, 0.0, 80.0, 40.0), chip, chip, chip, None);
+    assert_eq!(flush.top, None);
+    assert_eq!(flush.left, None);
+    assert_eq!(flush.right, Some((135.0, 16.0)));
+    assert_eq!(flush.bottom, Some((35.0, 66.0)));
+    let tight = measure_gap_places(
+        (10.0, 10.0, 100.0, 80.0),
+        (12.0, 14.0, 40.0, 30.0),
+        Some((20.0, 16.0)),
+        None,
+        None,
+        Some((20.0, 16.0)),
+    );
+    assert_eq!(tight.top, Some((22.0, 10.0)));
+    assert_eq!(tight.left, Some((10.0, 21.0)));
+}
+
+#[test]
+fn measure_labels_stay_inside_the_rectangle() {
+    let places = measure_label_places((50.0, 4.0, 40.0, 30.0), (20.0, 10.0), (12.0, 16.0));
+    assert_eq!(places.width_side, MeasureLabelSide::Top);
+    assert_eq!(places.width_at, (60.0, 10.0));
+    assert_eq!(places.height_side, MeasureLabelSide::Left);
+    assert_eq!(places.height_at, (56.0, 11.0));
+    let tight = measure_label_places((0.0, 0.0, 10.0, 8.0), (20.0, 10.0), (16.0, 12.0));
+    assert_eq!(tight.width_at, (0.0, 0.0));
+    assert_eq!(tight.height_at, (0.0, 0.0));
+    assert!(tight.width_at.0 >= 0.0 && tight.width_at.1 >= 0.0);
+    assert!(tight.height_at.0 >= 0.0 && tight.height_at.1 >= 0.0);
+}
+
+#[test]
+fn measure_rect_snaps_to_whole_pixels() {
+    assert_eq!(
+        snap_measure_rect((10.4, 2.6, 20.2, 8.8), 100.0, 80.0),
+        (10.0, 3.0, 20.0, 9.0)
+    );
+    assert_eq!(
+        snap_measure_rect((90.6, 70.4, 20.0, 20.0), 100.0, 80.0),
+        (80.0, 60.0, 20.0, 20.0)
+    );
+}
+
+#[test]
 fn layout_dust_does_not_ceil_past_the_view() {
     assert_eq!(snap_layout_px(480.000_000_000_000_06), 480.0);
     assert!((snap_layout_px(480.2) - 480.2).abs() < 1e-9);

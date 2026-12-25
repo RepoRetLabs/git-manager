@@ -41,11 +41,14 @@ use super::previewers::pdf::PdfSession;
 use super::previewers::raster::{LimitPage, RasterJobs};
 use super::view::{
     at_ladder_limit, clamp_scroll, clamp_zoom, contain_scale, content_height, cover_scale,
-    fit_displayed_scale, image_center_pan, image_drag_pan, image_zoom_for_percent, image_zoom_pan,
-    kinetic_clamp_vel, kinetic_step, ladder_step, page_can_next, page_can_prev, page_label,
-    pdf_chrome_visible, pdf_zoom_for_percent, pinch_apply_clamped, stack_fill_scale,
-    stack_fit_scale, wheel_zoom_multiplier, zoom_percent, MediaLayout, PAGE_GAP, ZOOM_MENU_PRESETS,
-    ZOOM_MIN,
+    fit_displayed_scale, image_center_pan, image_dest_rect, image_drag_pan, image_zoom_for_percent,
+    image_zoom_pan, kinetic_clamp_vel, kinetic_step, ladder_step, measure_grip_at,
+    measure_margin_pixels, measure_pixel_span, measure_rect_pixels, measure_resize,
+    measure_translate, page_can_next, page_can_prev, page_label, pdf_chrome_visible,
+    pdf_zoom_for_percent, pinch_apply_clamped, snap_measure_rect, stack_fill_scale,
+    stack_fit_scale, texture_rect_to_view, view_point_to_texture, wheel_zoom_multiplier,
+    zoom_percent, MeasureGrip, MeasureReadout, MediaLayout, MEASURE_GRIP_PX, PAGE_GAP,
+    ZOOM_MENU_PRESETS, ZOOM_MIN,
 };
 use crate::host::linux::common::preview::paint;
 use crate::host::linux::common::preview::pdf_texture;
@@ -64,6 +67,37 @@ pub(crate) enum ZoomMode {
     FitWidth,
     FitPage,
     Automatic,
+}
+
+/// What Escape does while Measure is on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MeasureEscape {
+    /// Measure is off, or the image menu is open.
+    Pass,
+    /// The rectangle was cleared. The image stays open.
+    Cleared,
+    /// No rectangle remains. The open image should be deselected.
+    ReleaseFile,
+}
+
+/// Open and Properties for the image on screen. Versions stays on the Files menu.
+pub(crate) struct ImageFileCommands {
+    pub open: Rc<dyn Fn()>,
+    pub properties: Rc<dyn Fn()>,
+}
+
+/// What the current measure drag is doing.
+#[derive(Clone, Copy)]
+enum ImageMeasureDrag {
+    Create,
+    Move {
+        origin: (f64, f64, f64, f64),
+        grab: (f64, f64),
+    },
+    Resize {
+        origin: (f64, f64, f64, f64),
+        grip: MeasureGrip,
+    },
 }
 
 /// Shared page body. Clones of [`MediaView`] share it. A callback keeps a
@@ -123,6 +157,16 @@ pub struct MediaBody {
     pub(in crate::preview) chrome: gtk::Box,
     pub(crate) jobs: RasterJobs,
     pub(in crate::preview) limit: LimitPage,
+    image_menu: gtk::PopoverMenu,
+    measure_on: Rc<Cell<bool>>,
+    measure_changed: RefCell<Option<Rc<dyn Fn(bool)>>>,
+    measure_origin: Rc<Cell<(f64, f64)>>,
+    measure_tex: Rc<Cell<Option<(f64, f64, f64, f64)>>>,
+    measure_pixels: Rc<Cell<Option<(u32, u32)>>>,
+    measure_drag: Cell<Option<ImageMeasureDrag>>,
+    measure_pointer: Cell<Option<(f64, f64)>>,
+    image_commands: Rc<RefCell<Option<ImageFileCommands>>>,
+    image_measure: gio::SimpleAction,
 }
 
 /// Image and PDF page. Clones share one [`MediaBody`].
@@ -261,6 +305,15 @@ impl MediaView {
         root.set_vexpand(true);
         root.set_child(Some(&stack));
         root.add_overlay(&chrome);
+        let image_menu = gtk::PopoverMenu::from_model(Some(&image_context_menu(false)));
+        image_menu.set_has_arrow(false);
+        image_menu.set_position(gtk::PositionType::Bottom);
+        image_menu.set_parent(&canvas);
+        let image_measure = gio::SimpleAction::new("image-measure", None);
+        let menu_for_destroy = image_menu.clone();
+        root.connect_destroy(move |_| {
+            menu_for_destroy.unparent();
+        });
         let view = Self {
             body: Rc::new(MediaBody {
                 root,
@@ -315,10 +368,416 @@ impl MediaView {
                 chrome,
                 jobs: RasterJobs::new(),
                 limit,
+                image_menu,
+                measure_on: Rc::new(Cell::new(false)),
+                measure_changed: RefCell::new(None),
+                measure_origin: Rc::new(Cell::new((0.0, 0.0))),
+                measure_tex: Rc::new(Cell::new(None)),
+                measure_pixels: Rc::new(Cell::new(None)),
+                measure_drag: Cell::new(None),
+                measure_pointer: Cell::new(None),
+                image_commands: Rc::new(RefCell::new(None)),
+                image_measure,
             }),
         };
+        view.install_image_actions(&zoom_group);
         view.bind();
         view
+    }
+
+    fn install_image_actions(&self, group: &gio::SimpleActionGroup) {
+        let fit = gio::SimpleAction::new("image-fit", None);
+        fit.connect_activate(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| view.apply_fit()
+        ));
+        let actual = gio::SimpleAction::new("image-actual", None);
+        actual.connect_activate(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| view.zoom_to_actual()
+        ));
+        self.image_measure.connect_activate(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| view.set_measure_mode(!view.measure_on.get())
+        ));
+        let open = gio::SimpleAction::new("image-open", None);
+        open.connect_activate(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| view.run_image_command(|commands| &commands.open)
+        ));
+        let properties = gio::SimpleAction::new("image-properties", None);
+        properties.connect_activate(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, _| view.run_image_command(|commands| &commands.properties)
+        ));
+        group.add_action(&fit);
+        group.add_action(&actual);
+        group.add_action(&self.image_measure);
+        group.add_action(&open);
+        group.add_action(&properties);
+        self.image_menu.insert_action_group("media", Some(group));
+        let measure = gtk::GestureDrag::new();
+        measure.set_button(gdk::BUTTON_PRIMARY);
+        measure.set_propagation_phase(gtk::PropagationPhase::Capture);
+        measure.connect_drag_begin(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |gesture, x, y| view.begin_measure_drag(gesture, x, y)
+        ));
+        measure.connect_drag_update(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |gesture, _, _| view.update_measure_drag(gesture)
+        ));
+        measure.connect_drag_end(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |gesture, _, _| view.end_measure_drag(gesture)
+        ));
+        self.canvas.add_controller(measure);
+        let hover = gtk::EventControllerMotion::new();
+        hover.connect_motion(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_, x, y| {
+                view.measure_pointer.set(Some((x, y)));
+                if view.measure_on.get() {
+                    view.set_canvas_cursor(false);
+                }
+            }
+        ));
+        hover.connect_leave(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_| {
+                view.measure_pointer.set(None);
+                if view.measure_on.get() {
+                    view.set_canvas_cursor(false);
+                }
+            }
+        ));
+        self.canvas.add_controller(hover);
+        let right = gtk::GestureClick::new();
+        right.set_button(gdk::BUTTON_SECONDARY);
+        right.connect_released(clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_gesture, _n_press, x, y| view.popup_image_menu(x, y)
+        ));
+        self.canvas.add_controller(right);
+    }
+
+    /// File actions for the image right-click. Fit, Actual size, and Measure stay either way.
+    pub(crate) fn set_image_file_commands(&self, commands: ImageFileCommands) {
+        self.image_commands.replace(Some(commands));
+        self.image_menu
+            .set_menu_model(Some(&image_context_menu(true)));
+    }
+
+    fn run_image_command(&self, pick: impl Fn(&ImageFileCommands) -> &Rc<dyn Fn()>) {
+        let commands = self.image_commands.borrow();
+        if let Some(commands) = commands.as_ref() {
+            pick(commands)();
+        }
+    }
+
+    fn image_can_measure(&self) -> bool {
+        self.is_still_image() && self.first_tex_size().is_some()
+    }
+
+    /// Jpeg, png, bmp, or svg. PDF and other pages are not measured from the header.
+    pub(crate) fn is_still_image(&self) -> bool {
+        matches!(
+            self.kind.get(),
+            Some(PreviewKind::Raster | PreviewKind::Svg)
+        )
+    }
+
+    #[must_use]
+    pub(crate) fn measure_is_on(&self) -> bool {
+        self.measure_on.get()
+    }
+
+    /// The header button follows this. A still image with no texture stays off.
+    pub(crate) fn set_measure_mode(&self, on: bool) {
+        let on = on && self.image_can_measure();
+        self.measure_on.set(on);
+        if !on {
+            self.measure_drag.set(None);
+            self.clear_measure_span();
+        }
+        self.set_canvas_cursor(false);
+        self.notify_measure_mode();
+    }
+
+    pub(crate) fn connect_measure_mode(&self, f: impl Fn(bool) + 'static) {
+        *self.measure_changed.borrow_mut() = Some(Rc::new(f));
+    }
+
+    fn notify_measure_mode(&self) {
+        let on = self.measure_on.get();
+        let hook = self.measure_changed.borrow().clone();
+        if let Some(hook) = hook {
+            hook(on);
+        }
+    }
+
+    fn clear_measure(&self) {
+        self.measure_on.set(false);
+        self.measure_drag.set(None);
+        self.clear_measure_span();
+        self.canvas.set_cursor(None);
+        self.notify_measure_mode();
+    }
+
+    fn clear_measure_span(&self) {
+        self.measure_tex.set(None);
+        self.measure_pixels.set(None);
+        self.canvas.set_measure(None);
+    }
+
+    fn begin_measure_drag(&self, gesture: &gtk::GestureDrag, x: f64, y: f64) {
+        if !self.measure_on.get() || !self.image_can_measure() {
+            return;
+        }
+        let _ = gesture.set_state(gtk::EventSequenceState::Claimed);
+        self.stop_kinetic();
+        self.measure_pointer.set(Some((x, y)));
+        self.measure_origin.set((x, y));
+        let drag = match self
+            .selection_view_rect()
+            .and_then(|rect| measure_grip_at(rect, x, y, MEASURE_GRIP_PX))
+        {
+            Some(MeasureGrip::Body) => {
+                let origin = self.measure_tex.get().unwrap_or((0.0, 0.0, 1.0, 1.0));
+                let grab = self.texture_point(x, y).unwrap_or((origin.0, origin.1));
+                ImageMeasureDrag::Move { origin, grab }
+            }
+            Some(grip) => {
+                let origin = self.measure_tex.get().unwrap_or((0.0, 0.0, 1.0, 1.0));
+                ImageMeasureDrag::Resize { origin, grip }
+            }
+            None => {
+                self.clear_measure_span();
+                ImageMeasureDrag::Create
+            }
+        };
+        self.measure_drag.set(Some(drag));
+        self.set_canvas_cursor(false);
+    }
+
+    fn update_measure_drag(&self, gesture: &gtk::GestureDrag) {
+        if !self.measure_on.get() {
+            return;
+        }
+        let Some((x, y)) = drag_point(gesture) else {
+            return;
+        };
+        self.measure_pointer.set(Some((x, y)));
+        self.apply_measure_interaction(x, y);
+    }
+
+    fn end_measure_drag(&self, gesture: &gtk::GestureDrag) {
+        if !self.measure_on.get() {
+            self.measure_drag.set(None);
+            return;
+        }
+        if let Some((x, y)) = drag_point(gesture) {
+            self.measure_pointer.set(Some((x, y)));
+            self.apply_measure_interaction(x, y);
+        }
+        self.measure_drag.set(None);
+        self.set_canvas_cursor(false);
+    }
+
+    fn apply_measure_interaction(&self, x: f64, y: f64) {
+        let Some(drag) = self.measure_drag.get() else {
+            return;
+        };
+        match drag {
+            ImageMeasureDrag::Create => {
+                let (x0, y0) = self.measure_origin.get();
+                if self.apply_measure_drag(x0, y0, x, y).is_none() {
+                    self.clear_measure_span();
+                }
+            }
+            ImageMeasureDrag::Move { origin, grab } => {
+                let Some((px, py)) = self.texture_point(x, y) else {
+                    return;
+                };
+                let Some((tex_w, tex_h)) = self.first_tex_size() else {
+                    return;
+                };
+                self.commit_measure_rect(measure_translate(
+                    origin,
+                    px - grab.0,
+                    py - grab.1,
+                    tex_w,
+                    tex_h,
+                ));
+            }
+            ImageMeasureDrag::Resize { origin, grip } => {
+                let Some((px, py)) = self.texture_point(x, y) else {
+                    return;
+                };
+                let Some((tex_w, tex_h)) = self.first_tex_size() else {
+                    return;
+                };
+                self.commit_measure_rect(measure_resize(origin, grip, px, py, tex_w, tex_h));
+            }
+        }
+    }
+
+    fn commit_measure_rect(&self, rect: (f64, f64, f64, f64)) {
+        let Some((tex_w, tex_h)) = self.first_tex_size() else {
+            return;
+        };
+        let rect = snap_measure_rect(rect, tex_w, tex_h);
+        let pixels = measure_rect_pixels(rect, self.raster_factor.get());
+        self.measure_tex.set(Some(rect));
+        self.measure_pixels.set(Some((pixels.width, pixels.height)));
+        self.canvas.set_measure(Some(rect));
+        self.sync_measure_label();
+    }
+
+    /// Escape clears a rectangle first. The next press releases the open image.
+    pub(crate) fn measure_escape(&self) -> MeasureEscape {
+        if !self.measure_on.get() || self.image_menu.is_visible() {
+            return MeasureEscape::Pass;
+        }
+        if self.measure_tex.get().is_some() {
+            self.clear_measure_span();
+            MeasureEscape::Cleared
+        } else {
+            self.clear_measure();
+            MeasureEscape::ReleaseFile
+        }
+    }
+
+    fn texture_point(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let (tex_w, tex_h) = self.first_tex_size()?;
+        let (view_w, view_h) = self.viewport();
+        let (pan_x, pan_y) = self.canvas.pan();
+        let (origin_x, origin_y, dest_w, dest_h) = image_dest_rect(
+            tex_w,
+            tex_h,
+            view_w,
+            view_h,
+            self.layout.get(),
+            self.displayed_scale(),
+            pan_x,
+            pan_y,
+        );
+        view_point_to_texture(x, y, origin_x, origin_y, dest_w, dest_h, tex_w, tex_h)
+    }
+
+    fn selection_view_rect(&self) -> Option<(f64, f64, f64, f64)> {
+        let tex = self.measure_tex.get()?;
+        let (tex_w, tex_h) = self.first_tex_size()?;
+        let (view_w, view_h) = self.viewport();
+        let (pan_x, pan_y) = self.canvas.pan();
+        let (origin_x, origin_y, dest_w, dest_h) = image_dest_rect(
+            tex_w,
+            tex_h,
+            view_w,
+            view_h,
+            self.layout.get(),
+            self.displayed_scale(),
+            pan_x,
+            pan_y,
+        );
+        texture_rect_to_view(tex, origin_x, origin_y, dest_w, dest_h, tex_w, tex_h)
+    }
+
+    fn apply_measure_drag(&self, x0: f64, y0: f64, x1: f64, y1: f64) -> Option<(u32, u32)> {
+        let (tex_w, tex_h) = self.first_tex_size()?;
+        let (view_w, view_h) = self.viewport();
+        let (pan_x, pan_y) = self.canvas.pan();
+        let (_, rect) = measure_pixel_span(
+            tex_w,
+            tex_h,
+            view_w,
+            view_h,
+            self.layout.get(),
+            self.displayed_scale(),
+            pan_x,
+            pan_y,
+            self.raster_factor.get(),
+            x0,
+            y0,
+            x1,
+            y1,
+        )?;
+        let rect = snap_measure_rect(rect, tex_w, tex_h);
+        let pixels = measure_rect_pixels(rect, self.raster_factor.get());
+        self.measure_tex.set(Some(rect));
+        self.measure_pixels.set(Some((pixels.width, pixels.height)));
+        self.canvas.set_measure(Some(rect));
+        self.sync_measure_label();
+        Some((pixels.width, pixels.height))
+    }
+
+    fn sync_measure_label(&self) {
+        let Some((width, height)) = self.measure_pixels.get() else {
+            self.canvas.set_measure_labels(None);
+            return;
+        };
+        let Some(rect) = self.measure_tex.get() else {
+            self.canvas.set_measure_labels(None);
+            return;
+        };
+        let Some((tex_w, tex_h)) = self.first_tex_size() else {
+            self.canvas.set_measure_labels(None);
+            return;
+        };
+        let gaps = measure_margin_pixels(rect, tex_w, tex_h, self.raster_factor.get());
+        self.canvas.set_measure_labels(Some(MeasureReadout {
+            width: width.to_string(),
+            height: height.to_string(),
+            top: Self::gap_text(gaps.top),
+            right: Self::gap_text(gaps.right),
+            bottom: Self::gap_text(gaps.bottom),
+            left: Self::gap_text(gaps.left),
+        }));
+    }
+
+    fn gap_text(px: u32) -> Option<String> {
+        (px > 0).then(|| px.to_string())
+    }
+
+    fn measure_cursor_name(&self) -> &'static str {
+        let Some((x, y)) = self.measure_pointer.get() else {
+            return "crosshair";
+        };
+        let Some(rect) = self.selection_view_rect() else {
+            return "crosshair";
+        };
+        match measure_grip_at(rect, x, y, MEASURE_GRIP_PX) {
+            Some(MeasureGrip::NorthWest | MeasureGrip::SouthEast) => "nwse-resize",
+            Some(MeasureGrip::NorthEast | MeasureGrip::SouthWest) => "nesw-resize",
+            Some(MeasureGrip::North | MeasureGrip::South) => "ns-resize",
+            Some(MeasureGrip::East | MeasureGrip::West) => "ew-resize",
+            Some(MeasureGrip::Body) => "move",
+            None => "crosshair",
+        }
+    }
+
+    fn popup_image_menu(&self, x: f64, y: f64) {
+        if !matches!(
+            self.kind.get(),
+            Some(PreviewKind::Raster | PreviewKind::Svg)
+        ) || self.first_tex_size().is_none()
+        {
+            return;
+        }
+        self.image_menu
+            .set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        self.image_menu.popup();
     }
 
     pub(crate) fn bind(&self) {
@@ -459,7 +918,7 @@ impl MediaView {
             #[weak(rename_to = view)]
             self,
             move |g, _, _| {
-                if view.pinching.get() || !view.can_pan() {
+                if view.pinching.get() || view.measure_on.get() || !view.can_pan() {
                     return;
                 }
                 let _ = g.set_state(gtk::EventSequenceState::Claimed);
@@ -787,6 +1246,7 @@ impl MediaView {
         self.canvas.clear_tile();
         self.canvas.set_view(MediaLayout::Fit, 1.0, 0.0, 0.0);
         self.clear_pages();
+        self.clear_measure();
         self.install_zoom_menu();
         self.sync_chrome();
     }
@@ -829,6 +1289,7 @@ impl MediaView {
         self.raster_factor.set(1.0);
         self.stop_kinetic();
         self.dragging.set(false);
+        self.clear_measure();
         self.stack.set_visible_child_name("image");
         self.clear_pages();
         self.canvas.set_texture(None);
@@ -1461,6 +1922,11 @@ impl MediaView {
     }
 
     pub(crate) fn set_canvas_cursor(&self, grabbing: bool) {
+        if self.measure_on.get() {
+            self.canvas
+                .set_cursor(gdk::Cursor::from_name(self.measure_cursor_name(), None).as_ref());
+            return;
+        }
         if self.is_pdf_stack() {
             return;
         }
@@ -1487,6 +1953,7 @@ impl MediaView {
             self.apply_image(reset, focus, old_scale);
         }
         self.sync_link_chrome();
+        self.sync_measure_label();
     }
 
     pub(crate) fn apply_image(&self, reset: bool, focus: Option<(f64, f64)>, old_scale: f64) {
@@ -2045,6 +2512,31 @@ pub(crate) fn zoom_percent_menu(label: &gtk::Label) -> gtk::MenuButton {
         .build();
     button.set_menu_model(Some(&zoom_preset_menu(false)));
     button
+}
+
+fn image_context_menu(file_commands: bool) -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append(Some("Fit"), Some("media.image-fit"));
+    menu.append(Some("Actual size"), Some("media.image-actual"));
+    let tools = gio::Menu::new();
+    // A plain item. A check would reserve a column and leave a gap on every row.
+    tools.append(Some("Measure"), Some("media.image-measure"));
+    menu.append_section(None, &tools);
+    if file_commands {
+        let open = gio::Menu::new();
+        open.append(Some("Open"), Some("media.image-open"));
+        menu.append_section(None, &open);
+        let properties = gio::Menu::new();
+        properties.append(Some("Properties"), Some("media.image-properties"));
+        menu.append_section(None, &properties);
+    }
+    menu
+}
+
+fn drag_point(gesture: &gtk::GestureDrag) -> Option<(f64, f64)> {
+    let (x0, y0) = gesture.start_point()?;
+    let (dx, dy) = gesture.offset()?;
+    Some((x0 + dx, y0 + dy))
 }
 
 pub(crate) fn zoom_preset_menu(include_automatic: bool) -> gio::Menu {
@@ -3282,9 +3774,13 @@ mod tests {
                 continue;
             };
             if let Ok(gesture) = item.clone().downcast::<gtk::GestureClick>() {
-                click = Some(gesture);
+                if gesture.button() == gdk::BUTTON_PRIMARY {
+                    click = Some(gesture);
+                }
             } else if let Ok(gesture) = item.downcast::<gtk::GestureDrag>() {
-                drag = Some(gesture);
+                if gesture.propagation_phase() != gtk::PropagationPhase::Capture {
+                    drag = Some(gesture);
+                }
             }
         }
         (
@@ -3467,6 +3963,97 @@ mod tests {
         assert_eq!(view.zoom_label.label().as_str(), "–%");
         assert!(view.zoom_label.has_css_class("dim-label"));
         assert!(accessible_matches(&view.zoom_label, "Zoom –%"));
+    }
+
+    #[gtk::test]
+    fn image_menu_offers_fit_actual_size_and_measure() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let labels = |view: &MediaView| {
+            menu_entries(&view.image_menu.menu_model().expect("image menu"))
+                .into_iter()
+                .map(|(label, _)| label)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            labels(&view),
+            vec![
+                "Fit".to_string(),
+                "Actual size".to_string(),
+                "—".to_string(),
+                "Measure".to_string()
+            ]
+        );
+        view.set_image_file_commands(ImageFileCommands {
+            open: Rc::new(|| {}),
+            properties: Rc::new(|| {}),
+        });
+        assert_eq!(
+            labels(&view),
+            vec![
+                "Fit".to_string(),
+                "Actual size".to_string(),
+                "—".to_string(),
+                "Measure".to_string(),
+                "—".to_string(),
+                "Open".to_string(),
+                "—".to_string(),
+                "Properties".to_string(),
+            ]
+        );
+    }
+
+    #[gtk::test]
+    fn measure_drag_labels_the_pixel_span() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 240, 160);
+        assert!(view.show(PreviewKind::Raster, &png(100, 50)));
+        wait_image_laid_out(&view);
+        view.set_measure_mode(true);
+        assert!(view.measure_on.get());
+        let (view_w, view_h) = view.viewport();
+        let span = view
+            .apply_measure_drag(0.0, 0.0, view_w, view_h)
+            .expect("span");
+        assert_eq!(span, (100, 50));
+        let full = view.canvas.measure_labels().expect("full-image labels");
+        assert_eq!((full.width.as_str(), full.height.as_str()), ("100", "50"));
+        assert!(full.top.is_none() && full.right.is_none());
+        assert!(full.bottom.is_none() && full.left.is_none());
+        view.commit_measure_rect((10.0, 4.0, 30.0, 20.0));
+        let gaps = view.canvas.measure_labels().expect("inset labels");
+        assert_eq!((gaps.width.as_str(), gaps.height.as_str()), ("30", "20"));
+        assert_eq!(gaps.left.as_deref(), Some("10"));
+        assert_eq!(gaps.top.as_deref(), Some("4"));
+        assert_eq!(gaps.right.as_deref(), Some("60"));
+        assert_eq!(gaps.bottom.as_deref(), Some("26"));
+        view.commit_measure_rect((0.0, 0.0, 40.0, 50.0));
+        let flush = view.canvas.measure_labels().expect("flush labels");
+        assert!(flush.left.is_none() && flush.top.is_none() && flush.bottom.is_none());
+        assert_eq!(flush.right.as_deref(), Some("60"));
+        view.set_measure_mode(false);
+        assert!(view.canvas.measure_labels().is_none());
+        assert!(!view.measure_on.get());
+    }
+
+    #[gtk::test]
+    fn escape_clears_the_measure_then_releases_the_file() {
+        let _windows = crate::test_support::window_permit();
+        let view = MediaView::new();
+        let _win = present(&view, 240, 160);
+        assert_eq!(view.measure_escape(), MeasureEscape::Pass);
+        assert!(view.show(PreviewKind::Raster, &png(100, 50)));
+        wait_image_laid_out(&view);
+        view.set_measure_mode(true);
+        let (view_w, view_h) = view.viewport();
+        assert!(view.apply_measure_drag(0.0, 0.0, view_w, view_h).is_some());
+        assert_eq!(view.measure_escape(), MeasureEscape::Cleared);
+        assert!(view.measure_tex.get().is_none());
+        assert!(view.measure_on.get());
+        assert_eq!(view.measure_escape(), MeasureEscape::ReleaseFile);
+        assert!(!view.measure_on.get());
+        assert_eq!(view.measure_escape(), MeasureEscape::Pass);
     }
 
     #[gtk::test]

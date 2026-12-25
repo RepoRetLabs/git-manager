@@ -19,6 +19,7 @@ adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
 # Distro libgit2 via pkg-config. Enable https/ssh for explicit fetch/push (M3).
 # Do not enable vendored-libgit2. Keep LIBGIT2_NO_VENDOR=1.
 # Debian 13 is libgit2 1.9.0; git2 0.20.3+ / libgit2-sys 0.18.2+ require 1.9.1+.
+# The lockfile keeps url >= 2.5.9 (RUSTSEC-2026-0592). git2 stays 0.20.2.
 git2 = { version = "=0.20.2", default-features = false, features = ["https", "ssh"] }
 libgit2-sys = { version = "=0.18.1", default-features = false }
 auth-git2 = "0.5.8"
@@ -27,7 +28,8 @@ sourceview5 = { version = "0.11", features = ["v5_16"] }
 # Debian 13 VTE GTK4 is 0.80.1; do not enable v0_82+.
 vte4 = { version = "0.10", features = ["v0_80"] }
 # GitHub JSON (device-flow / GET /user). Not an HTTP client.
-serde_json = "1"
+# 1.0.157 clears RUSTSEC-2026-0650, RUSTSEC-2026-0659, and RUSTSEC-2026-0649.
+serde_json = "1.0.157"
 # Distro libsoup 3 + glib-networking (not rustls). 0.8 pins glib 0.21; 0.9 matches gtk 0.11 / glib 0.22.
 soup3 = "0.9"
 # Distro libsecret. 0.8 pins glib 0.21; 0.9 matches glib 0.22 (crate rust-version 1.92).

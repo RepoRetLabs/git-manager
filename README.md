@@ -23,6 +23,7 @@ Working identity (never `org.gnome.*`):
 | You want to… | Start here |
 |--------------|------------|
 | Launch, tabs, keys, Fetch/Push | [CLI-GUIDE.md](./CLI-GUIDE.md) |
+| Compile, certify, and run `git-mgr` tests | [docs/resources/cargo.md](./docs/resources/cargo.md) |
 | Security and privacy | [SECURITY.md](./SECURITY.md) |
 | Architecture / stack | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | Maintenance policy | [kit/RULES.md](./kit/RULES.md) |
@@ -82,7 +83,7 @@ Do not compile [docs/gnome-app-wrapper/](./docs/gnome-app-wrapper/README.md) or 
 
 ### For maintainers
 
-Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURITY.md). GUI/CLI: [CLI-GUIDE.md](./CLI-GUIDE.md). Certificates: [certification/README.md](./certification/README.md). License: GPL-3.0-or-later ([LICENSE](./LICENSE)).
+Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURITY.md). GUI/CLI: [CLI-GUIDE.md](./CLI-GUIDE.md). Cargo commands: [docs/resources/cargo.md](./docs/resources/cargo.md). Certificates: [certification/README.md](./certification/README.md). License: GPL-3.0-or-later ([LICENSE](./LICENSE)).
 
 ---
 
@@ -91,7 +92,7 @@ Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURIT
 Session load path for **this** repository. Law stays in [kit/RULES.md](./kit/RULES.md). This section is not a second RULES tree and not a product CLI/API contract.
 
 1. Open `kit/RULES.md` — authority map, inventory, operator checklist.
-2. Use **declared** inventory rows only (Rust: `cargo fmt --check`, kit clippy, `cargo audit`; Python Nautilus: pylint + bandit). `cargo test --all-targets` is required on product edits and is **not** Domain A/B. Wrapper under `docs/` is not a declared surface.
+2. Use **declared** inventory rows only (Rust: `cargo fmt --check`, kit clippy, `cargo audit`; Python Nautilus: pylint + bandit). `cargo test --all-targets` is required on product edits and is **not** Domain A/B. The `git-mgr` suite report is `python3 src/build/test_git_mgr.py` ([docs/resources/cargo.md](./docs/resources/cargo.md)). Wrapper under `docs/` is not a declared surface.
 3. If a coding agent is used: `kit/agents/HABITAT.md` and root `AGENTS.md` (do not clobber a filled file).
 4. If Instruct (PLAN Agent models or `kit/agents/generated/` packs): `kit/agents/OPS.md`. Instruct is **not** enabled.
 5. Multi-phase: `docs/WORKBOARD.md` (do not paste live phase tables here). Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Trust: `SECURITY.md`. GUI/CLI: `CLI-GUIDE.md`.

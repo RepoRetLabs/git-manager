@@ -1074,6 +1074,18 @@ pub fn file_versions_offered(has_file: bool, is_dir: bool, pdf: bool) -> bool {
     file_versions_sensitive(has_file, is_dir) && !pdf
 }
 
+/// A still image puts Measure in the path-bar Versions slot.
+#[must_use]
+pub fn image_header_measure_shown(chrome: bool, still_image: bool) -> bool {
+    chrome && still_image
+}
+
+/// Plain M toggles Measure. Ctrl, Alt, and Super keep their own shortcuts.
+#[must_use]
+pub fn plain_measure_letter(letter_m: bool, ctrl: bool, alt: bool, super_key: bool) -> bool {
+    letter_m && !ctrl && !alt && !super_key
+}
+
 /// Header tooltip while a PDF is open.
 #[must_use]
 pub fn versions_pdf_tooltip() -> &'static str {

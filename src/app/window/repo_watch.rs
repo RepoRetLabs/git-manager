@@ -305,6 +305,8 @@ pub(crate) fn refresh_ignore_surfaces(reload: &HistoryReload) {
     }
     note_files_disk_refresh(reload);
     refresh_open_file_from_disk(reload);
+    // A rule change refreshes status even while the window is hidden.
+    // File-watch ticks use `request_status_while_shown` and do not.
     request_live_status(reload);
     repaint_cached_ignore_dims(reload);
 }
@@ -448,6 +450,15 @@ fn try_add_worktree_watch(reload: &HistoryReload, root: &Path, rel: &Path) -> Wa
                 return;
             };
             if worktree_event_skipped(&root_cb, &path) {
+                return;
+            }
+            // The hidden partial is rewritten in chunks. Those events are not a
+            // tree change. The job refreshes when the zip takes its final name.
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(crate::worktree::compress::is_partial_name)
+            {
                 return;
             }
             if path
@@ -831,7 +842,7 @@ pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload, changed: Optio
         }
         sync_ignore_index(&queued);
         refresh_open_file_from_disk(&queued);
-        request_live_status(&queued);
+        request_status_while_shown(&queued);
         let tab = queued.changes.tab.get();
         if tab == workdir::RepoTab::Repository {
             refresh_tree(&queued);
@@ -1131,6 +1142,27 @@ fn window_is_minimized(window: &gtk::Window) -> bool {
         .contains(gtk::gdk::ToplevelState::MINIMIZED)
 }
 
+/// Hidden and minimised windows do not start another status read from focus
+/// or a file watch.
+///
+/// An ignore-rule change still reads. A shown window may read from a file
+/// watch while it is unfocused. The interval timer stays paused until the
+/// window is shown and focused.
+pub(crate) fn status_window_paused(window: &gtk::Window) -> bool {
+    !window.is_visible() || window_is_minimized(window)
+}
+
+fn reload_status_paused(reload: &HistoryReload) -> bool {
+    poll_window(reload).is_some_and(|window| status_window_paused(&window))
+}
+
+fn request_status_while_shown(reload: &HistoryReload) {
+    if reload_status_paused(reload) {
+        return;
+    }
+    request_live_status(reload);
+}
+
 /// Replace the interval timer from the window's current state.
 pub(crate) fn arm_status_poll(reload: &HistoryReload) {
     let existing = reload.status_poll.borrow_mut().take();
@@ -1148,6 +1180,11 @@ pub(crate) fn arm_status_poll(reload: &HistoryReload) {
     let visible = window.is_visible();
     let minimized = window_is_minimized(&window);
     let Some(delay) = status_poll_delay(active, visible, minimized) else {
+        // A read already running may finish. Drop the coalesced follow-up so
+        // hiding or minimising does not start the next one when it returns.
+        if !visible || minimized {
+            reload.status_pending.set(false);
+        }
         return;
     };
     let queued = reload.clone();
@@ -2656,6 +2693,10 @@ pub(crate) fn load_history_then(
             capture_repo_view(reload, prev);
         }
     }
+    if previous.as_deref() != Some(path.as_path()) {
+        crate::host::linux::common::ui::compress_job::stop_quiet(reload);
+        reload.changes.venv_cache.borrow_mut().clear();
+    }
     *reload.opened_repo.borrow_mut() = Some(path.clone());
     sync_library_open_sessions(reload);
     if crate::settings::pin_root_readme(reload.settings.as_ref()) {
@@ -3721,6 +3762,7 @@ mod live_status_tests {
                 name: "nested".to_string(),
                 rel: std::path::PathBuf::from("nested"),
                 is_dir: true,
+                mtime: None,
             },
             depth: 0,
             expanded: false,

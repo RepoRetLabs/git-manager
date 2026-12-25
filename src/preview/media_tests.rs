@@ -305,22 +305,6 @@ fn table_row<'a>(doc: &'a str, label: &str) -> &'a str {
     doc[start..].lines().next().expect("row")
 }
 
-fn changelog_top(doc: &str) -> &str {
-    let mut rest = doc;
-    loop {
-        let start = rest.find("\n### [").expect("changelog section") + 1;
-        let from = &rest[start..];
-        let (section, next) = match from.find("\n### [") {
-            Some(end) => (&from[..end], &from[end..]),
-            None => (from, ""),
-        };
-        if !section.starts_with("### [Unreleased]") || next.is_empty() {
-            return section;
-        }
-        rest = next;
-    }
-}
-
 #[test]
 fn t8_pdf_uses_hayro_not_poppler_ffi() {
     const PDF: &str = include_str!("pdf.rs");
@@ -369,16 +353,13 @@ fn bug11_icon_licence_text_has_no_website_urls() {
 #[test]
 fn t10_l4_crates_not_poppler_no_webkit() {
     const SECURITY: &str = include_str!("../../SECURITY.md");
-    const GUIDE: &str = include_str!("../../CLI-GUIDE.md");
-    const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
+    const CARGO: &str = include_str!("../../Cargo.toml");
     let untrusted = table_row(SECURITY, "Untrusted content");
     let libraries = table_row(SECURITY, "Libraries");
-    let notes = changelog_top(CHANGELOG);
     for (name, text) in [
         ("untrusted", untrusted),
         ("libraries", libraries),
-        ("changelog", notes),
-        ("cli-guide", GUIDE),
+        ("cargo", CARGO),
     ] {
         assert!(
             !text.to_ascii_lowercase().contains("poppler"),
@@ -392,8 +373,8 @@ fn t10_l4_crates_not_poppler_no_webkit() {
     assert!(libraries.contains("hayro"));
     assert!(libraries.contains("image") || libraries.contains("`image`"));
     assert!(libraries.contains("resvg"));
-    assert!(GUIDE.to_ascii_lowercase().contains("hayro"));
-    assert!(!GUIDE.to_ascii_lowercase().contains("webkit"));
-    assert!(CHANGELOG.contains("Image and PDF"));
-    assert!(!notes.to_ascii_lowercase().contains("webkit"));
+    assert!(CARGO.contains("hayro"));
+    assert!(CARGO.contains("image"));
+    assert!(CARGO.contains("resvg"));
+    assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
 }

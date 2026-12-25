@@ -606,17 +606,28 @@ pub(crate) fn build_tools_pane() -> (
 }
 
 pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
-    add_tools_terminal_tab_in(reload, true);
+    add_tools_terminal_tab_in(reload, true, None);
 }
 
-fn add_tools_terminal_tab_in(reload: &HistoryReload, take_keys: bool) {
+fn add_tools_terminal_tab_in(reload: &HistoryReload, take_keys: bool, cwd: Option<&Path>) {
+    add_tools_terminal_tab_spawn(reload, take_keys, cwd, None);
+}
+
+fn add_tools_terminal_tab_spawn(
+    reload: &HistoryReload,
+    take_keys: bool,
+    cwd: Option<&Path>,
+    startup: Option<&str>,
+) {
     let expected = pane::tools_tab_count_after_new(reload.tools_tabs.n_pages() as u32);
     let serial = pane::tools_next_tab_serial(reload.tools_tab_serial.get());
     reload.tools_tab_serial.set(serial);
     let title = pane::tools_tab_title(serial);
     let repo = reload.opened_repo.borrow().clone();
+    let spawn = cwd.map(Path::to_path_buf).or_else(|| repo.clone());
     let child = terminal::tools_tab_child(
-        repo.as_deref(),
+        spawn.as_deref(),
+        startup,
         &reload.tools_live_pty,
         serial,
         &reload.tools_shell_pid,
@@ -662,6 +673,46 @@ pub(crate) fn activate_new_tools_tab(reload: &HistoryReload) {
     if !(hidden && was_empty) {
         add_tools_terminal_tab(reload);
     }
+}
+
+/// Show the Tools pane and append one terminal whose directory is `cwd`.
+///
+/// A pane that is still hidden and has no tabs gets this directory as its
+/// first tab. Tabs that are already open keep the directory they were
+/// spawned with.
+pub(crate) fn open_tools_terminal_at(reload: &HistoryReload, cwd: &Path) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    let shown = pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    let first = pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32);
+    if !shown && first {
+        add_tools_terminal_tab_in(reload, true, Some(cwd));
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+        return;
+    }
+    if !shown {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+    add_tools_terminal_tab_in(reload, true, Some(cwd));
+}
+
+/// New Tools tab in `cwd` that sources one environment and stays open.
+pub(crate) fn open_tools_terminal_running(reload: &HistoryReload, cwd: &Path, startup: &str) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    let shown = pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    let first = pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32);
+    if !shown && first {
+        add_tools_terminal_tab_spawn(reload, true, Some(cwd), Some(startup));
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+        return;
+    }
+    if !shown {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+    add_tools_terminal_tab_spawn(reload, true, Some(cwd), Some(startup));
 }
 
 pub(crate) fn sync_close_tools_tab(reload: &HistoryReload) {
@@ -1463,7 +1514,7 @@ pub(crate) fn sync_tools_tabs_on_repo_change(
     );
     reload.tools_ignore_tabs.set(false);
     if create {
-        add_tools_terminal_tab_in(reload, tools_had_keys);
+        add_tools_terminal_tab_in(reload, tools_had_keys, None);
     }
     if tools_had_keys {
         grab_tools_terminal_focus(reload);

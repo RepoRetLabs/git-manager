@@ -2226,7 +2226,7 @@ fn t82_header_path_ignores_dirty_so_typing_does_not_mark_save() {
     let start = EDITOR
         .find("fn header_path_label")
         .expect("header_path_label");
-    let body = &EDITOR[start..EDITOR.find("fn paint_header").expect("paint_header")];
+    let body = &EDITOR[start..EDITOR.find("\nfn paint_header(").expect("paint_header")];
     assert!(body.contains("display_path.to_string()"));
     assert!(!body.contains('•'));
     assert!(!body.contains("format!"));
@@ -2960,6 +2960,12 @@ fn undo_redo_sits_on_the_editor_half_and_tools_hides_markdown_chrome() {
     assert!(!versions_header_shown(true, true, false, true));
     assert!(versions_header_shown(true, false, true, false));
     assert!(!versions_header_shown(false, false, false, false));
+    assert!(image_header_measure_shown(true, true));
+    assert!(!image_header_measure_shown(true, false));
+    assert!(!image_header_measure_shown(false, true));
+    assert!(plain_measure_letter(true, false, false, false));
+    assert!(!plain_measure_letter(true, true, false, false));
+    assert!(!plain_measure_letter(false, false, false, false));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("UNDO_SLOT"));
     assert!(EDITOR.contains("fn sync_tools_header_chrome"));
@@ -3897,6 +3903,20 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));
     assert!(EDITOR.contains("fn header_versions_button"));
+    assert!(EDITOR.contains("fn header_measure_button"));
+    assert!(EDITOR.contains("ruler-right-symbolic"));
+    assert!(!EDITOR.contains("edit-select-symbolic"));
+    let ruler = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("data/icons/Adwaita/view/ruler-right-symbolic.svg");
+    assert!(
+        ruler.is_file(),
+        "vendored icon missing: {}",
+        ruler.display()
+    );
+    assert!(EDITOR.contains("toggle_image_measure"));
+    assert!(SIDEBAR.contains("toggle_image_measure"));
+    assert!(SIDEBAR.contains("plain_measure_letter"));
+    assert!(CSS.contains("button.flat.circular.file-measure"));
     assert!(EDITOR.contains("tooltip_with_shortcut"));
     assert!(EDITOR.contains("\"<Control><Shift>v\""));
     assert!(include_str!("../../../../main.rs").contains("win.toggle-versions"));
@@ -5702,6 +5722,8 @@ fn pdf_settings_gear_sets_zoom_and_leaves_versions_put() {
     pump_header(&pane);
     assert!(!pane.pdf_settings.is_visible());
     assert!(!pane.pdf_settings_sizer.is_visible());
+    assert!(pane.image_measure.is_visible());
+    assert!(!pane.versions.is_visible());
     assert!(pane.versions.is_sensitive());
     assert_ne!(
         pane.versions.tooltip_text().as_deref(),
@@ -5892,9 +5914,19 @@ impl Drop for ResetPdfZoom {
 
 fn pump_header(pane: &EditorPane) {
     crate::test_support::pump_until_for(
-        || format!("header {}", pane.header_row.width()),
+        || {
+            format!(
+                "header {} versions {} measure {}",
+                pane.header_row.width(),
+                pane.versions.is_visible(),
+                pane.image_measure.is_visible()
+            )
+        },
         10_000,
-        || pane.header_row.width() > 200 && pane.versions.is_visible(),
+        || {
+            pane.header_row.width() > 200
+                && (pane.versions.is_visible() || pane.image_measure.is_visible())
+        },
     );
 }
 
@@ -8450,7 +8482,8 @@ fn compare_ctrl_alt_routes_to_focused_pane() {
     win.set_child(Some(&pane.stack));
     win.present();
     let win = crate::test_support::TestWindow::adopt(win);
-    pump_ms(200);
+    // Map the host before the pair opens so the compare spring can run.
+    crate::test_support::activate_test_window(&win);
     pane.show_compare_files(
         Path::new("a.md"),
         "./a.md",
@@ -8464,9 +8497,7 @@ fn compare_ctrl_alt_routes_to_focused_pane() {
     );
     pane.compare_left_bar.editor.set_active(true);
     pane.compare_right_bar.editor.set_active(true);
-    pump_ms(200);
-    pane.compare_right_view.grab_focus();
-    pump_ms(100);
+    crate::test_support::claim_keyboard_focus(&win, &pane.compare_right_view);
     let focused_right = pane.compare_right_view.has_focus();
     pane.choose_md_view(MdViewMode::Preview);
     assert!(

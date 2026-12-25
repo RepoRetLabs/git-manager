@@ -1946,7 +1946,8 @@ fn t15_ctrl_f_stays_editor_find() {
 fn t16_security_markdown_preview_is_gtk_not_webkit() {
     const SEC: &str = include_str!("../../SECURITY.md");
     let start = SEC.find("**Untrusted content**").expect("untrusted");
-    let cell = &SEC[start..start + 800];
+    let end = (start + 800).min(SEC.len());
+    let cell = &SEC[start..end];
     assert!(cell.to_ascii_lowercase().contains("gtk"));
     assert!(cell.to_ascii_lowercase().contains("markdown"));
     assert!(cell.to_ascii_lowercase().contains("webkit"));

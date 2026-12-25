@@ -332,6 +332,8 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     if let Some(id) = reload.files_debounce.borrow_mut().take() {
         id.remove();
     }
+    super::compress_job::stop_quiet(reload);
+    reload.changes.venv_cache.borrow_mut().clear();
     stop_status_poll(reload);
     reload.refreshing.set(false);
     reload.refresh_pending.set(false);
@@ -633,6 +635,8 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     };
     add("new-file", workdir::TreeMenuItem::NewFile);
     add("new-folder", workdir::TreeMenuItem::NewFolder);
+    add("compress", workdir::TreeMenuItem::Compress);
+    add("extract", workdir::TreeMenuItem::Extract);
     add("copy", workdir::TreeMenuItem::Copy);
     add("rename", workdir::TreeMenuItem::Rename);
     reload.changes.tree_paste.connect_activate(clone!(
@@ -658,6 +662,10 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     add("properties", workdir::TreeMenuItem::Properties);
     add("expand", workdir::TreeMenuItem::Expand);
     add("collapse", workdir::TreeMenuItem::Collapse);
+    add("open", workdir::TreeMenuItem::Open);
+    add("open-files", workdir::TreeMenuItem::OpenFiles);
+    add("open-terminal", workdir::TreeMenuItem::OpenTerminal);
+    add("activate", workdir::TreeMenuItem::Activate);
     reload
         .changes
         .files_page
@@ -703,6 +711,10 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
         }
     ));
     reload.changes.files_page.add_controller(right);
+    let extract_reload = reload.clone();
+    reload.editor.on_zip_extract(Rc::new(move |rel| {
+        super::compress_job::extract_path(&extract_reload, &rel);
+    }));
     wire_tree_menu_outside_dismiss(reload);
 }
 
@@ -756,6 +768,8 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
     match workdir::tree_menu_action(item) {
         workdir::TreeMenuAction::CreateFile => prompt_tree_create(reload, false),
         workdir::TreeMenuAction::CreateDir => prompt_tree_create(reload, true),
+        workdir::TreeMenuAction::Compress => super::compress_job::prompt(reload),
+        workdir::TreeMenuAction::Extract => super::compress_job::extract(reload),
         workdir::TreeMenuAction::Copy => tree_copy(reload),
         workdir::TreeMenuAction::Paste => tree_paste(reload),
         workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
@@ -765,6 +779,10 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
         workdir::TreeMenuAction::Properties => show_tree_properties(reload),
         workdir::TreeMenuAction::Expand => tree_expand_folder(reload),
         workdir::TreeMenuAction::Collapse => tree_collapse_folder(reload),
+        workdir::TreeMenuAction::Open => open_tree_file(reload),
+        workdir::TreeMenuAction::OpenFiles => open_tree_in_files(reload),
+        workdir::TreeMenuAction::OpenTerminal => open_tree_in_terminal(reload),
+        workdir::TreeMenuAction::Activate => open_tree_activate(reload),
     }
     reload.changes.tree_menu_rel.replace(None);
 }
@@ -823,6 +841,18 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
             current_tree_rel(reload).into_iter().collect()
         }
     };
+    present_listed_properties(reload, rels);
+}
+
+/// Properties for one path. The Files selection is left as it is.
+pub(crate) fn show_one_path_properties(reload: &HistoryReload, rel: &Path) {
+    if rel.as_os_str().is_empty() {
+        return;
+    }
+    present_listed_properties(reload, vec![rel.to_path_buf()]);
+}
+
+fn present_listed_properties(reload: &HistoryReload, rels: Vec<PathBuf>) {
     if rels.is_empty() {
         return;
     }
@@ -845,7 +875,7 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
         return;
     };
     let (dialog, lines, characters, longest) =
-        present_path_properties(reload, &sheet, infos.first());
+        present_path_properties(reload, &sheet, infos.first(), rels.first());
     let gen = reload.changes.properties_tally_gen.get().wrapping_add(1);
     reload.changes.properties_tally_gen.set(gen);
     reload.changes.properties_text.replace(Some(PropertiesText {
@@ -937,6 +967,7 @@ fn present_path_properties(
     reload: &HistoryReload,
     sheet: &workdir::CombinedProperties,
     one: Option<&workdir::PathProperties>,
+    rel: Option<&PathBuf>,
 ) -> (adw::Dialog, gtk::Label, gtk::Label, gtk::Label) {
     let type_label = one
         .filter(|_| sheet.count == 1)
@@ -971,14 +1002,38 @@ fn present_path_properties(
     let basic = adw::PreferencesGroup::new();
     basic.add(&properties_row("Type", &type_label));
     basic.add(&properties_row(size_title, &size));
+    if sheet.count == 1 {
+        if let Some(info) = one {
+            if let (Some(width), Some(height)) = (info.width, info.height) {
+                basic.add(&properties_row(
+                    "Width",
+                    &workdir::format_pixel_extent(width),
+                ));
+                basic.add(&properties_row(
+                    "Height",
+                    &workdir::format_pixel_extent(height),
+                ));
+            }
+        }
+    }
     basic.add(&properties_row("Parent Folder", &sheet.location));
     let (line_row, lines) = properties_value_row("Lines", "…");
     let (character_row, characters) = properties_value_row("Characters", "…");
     let (longest_row, longest) = properties_value_row("Longest line", "…");
+    let show_text = sheet.show_text_counts;
+    line_row.set_visible(show_text);
+    character_row.set_visible(show_text);
+    longest_row.set_visible(show_text);
     basic.add(&line_row);
     basic.add(&character_row);
     basic.add(&longest_row);
     let times = adw::PreferencesGroup::new();
+    if let (Some(created_min), Some(created_max)) = (sheet.created_min, sheet.created_max) {
+        times.add(&properties_row(
+            "Created",
+            &properties_time_range(created_min, created_max),
+        ));
+    }
     times.add(&properties_row(
         "Modified",
         &properties_time_range(sheet.modified_min, sheet.modified_max),
@@ -990,6 +1045,11 @@ fn present_path_properties(
     let page = adw::PreferencesPage::new();
     page.add(&basic);
     page.add(&times);
+    if sheet.count == 1 {
+        if let (Some(info), Some(rel)) = (one, rel) {
+            add_image_comment(reload, &page, info, rel);
+        }
+    }
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
     inner.set_hexpand(true);
     inner.set_size_request(PROPERTIES_DIALOG_WIDTH, -1);
@@ -1028,6 +1088,114 @@ fn properties_time_range(min: i64, max: i64) -> String {
     } else {
         format!("{} – {}", format_commit_time(min), format_commit_time(max))
     }
+}
+
+const GNOME_COMMENT_ATTR: &str = "metadata::comment";
+const GNOME_COMMENT_MAX: usize = 2048;
+
+fn add_image_comment(
+    reload: &HistoryReload,
+    page: &adw::PreferencesPage,
+    info: &workdir::PathProperties,
+    rel: &Path,
+) {
+    if info.kind != workdir::PathKind::File {
+        return;
+    }
+    let still = matches!(
+        crate::preview::media::preview_kind(Path::new(&info.name), None),
+        Some(crate::preview::media::PreviewKind::Raster | crate::preview::media::PreviewKind::Svg)
+    );
+    if !still {
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Ok(abs) = workdir::jail_open_abs(&repo, rel) else {
+        return;
+    };
+    let row = adw::EntryRow::builder()
+        .title("Comment")
+        .text(read_gnome_comment(&abs))
+        .build();
+    let group = adw::PreferencesGroup::new();
+    group.add(&row);
+    page.add(&group);
+    let saved = Rc::new(RefCell::new(row.text().to_string()));
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_leave(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        abs,
+        #[strong]
+        row,
+        #[strong]
+        saved,
+        move |_| store_gnome_comment(&reload, &abs, &row, &saved)
+    ));
+    row.add_controller(focus);
+    row.connect_apply(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        abs,
+        #[strong]
+        saved,
+        move |row| store_gnome_comment(&reload, &abs, row, &saved)
+    ));
+}
+
+fn store_gnome_comment(
+    reload: &HistoryReload,
+    abs: &Path,
+    row: &adw::EntryRow,
+    saved: &Rc<RefCell<String>>,
+) {
+    let mut text = row.text().to_string();
+    if text.chars().count() > GNOME_COMMENT_MAX {
+        text = text.chars().take(GNOME_COMMENT_MAX).collect();
+        row.set_text(&text);
+    }
+    if text == *saved.borrow() {
+        return;
+    }
+    if let Err(err) = write_gnome_comment(abs, &text) {
+        reload.post_toast(adw::Toast::new(&format!(
+            "Could not save the comment: {err}"
+        )));
+        return;
+    }
+    *saved.borrow_mut() = text;
+}
+
+fn read_gnome_comment(abs: &Path) -> String {
+    use gtk::gio::prelude::FileExt;
+    let file = gio::File::for_path(abs);
+    file.query_info(
+        GNOME_COMMENT_ATTR,
+        gio::FileQueryInfoFlags::NONE,
+        gio::Cancellable::NONE,
+    )
+    .ok()
+    .and_then(|info| {
+        info.attribute_string(GNOME_COMMENT_ATTR)
+            .map(|value| value.to_string())
+    })
+    .unwrap_or_default()
+}
+
+fn write_gnome_comment(abs: &Path, text: &str) -> Result<(), String> {
+    use gtk::gio::prelude::FileExt;
+    let file = gio::File::for_path(abs);
+    file.set_attribute_string(
+        GNOME_COMMENT_ATTR,
+        text,
+        gio::FileQueryInfoFlags::NONE,
+        gio::Cancellable::NONE,
+    )
+    .map_err(|err| err.message().to_string())
 }
 
 fn properties_type_label(info: &workdir::PathProperties) -> String {
@@ -1076,6 +1244,134 @@ pub(crate) fn tree_collapse_folder(reload: &HistoryReload) {
     let next = workdir::collapse_folder_tree(open, &rel);
     *reload.changes.expanded.borrow_mut() = next;
     apply_tree_rows(reload);
+}
+
+/// Ask, then hand one jailed file to the system handler. A held file is not launched.
+fn open_tree_file(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.changes.tree_menu_rel.borrow().clone() else {
+        return;
+    };
+    if rel.as_os_str().is_empty() {
+        return;
+    }
+    let open_reload = reload.clone();
+    let open_path = rel.clone();
+    crate::host::linux::common::preview::launch::present_native_open(
+        reload.overlay.upcast_ref(),
+        &repo,
+        &rel,
+        Some(std::rc::Rc::new(move || {
+            on_tree_row_click(
+                &open_reload,
+                &open_path,
+                false,
+                gtk::gdk::ModifierType::empty(),
+            );
+        })),
+    );
+}
+
+fn open_tree_in_files(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let rel = reload
+        .changes
+        .tree_menu_rel
+        .borrow()
+        .clone()
+        .unwrap_or_default();
+    match workdir::terminal_open_dir(&repo, &rel) {
+        Ok(dir) => {
+            if let Err(err) = launch_gnome_files(&dir) {
+                reload.post_toast(adw::Toast::new(&format!("Could not open in Files: {err}")));
+            }
+        }
+        Err(err) => {
+            reload.post_toast(adw::Toast::new(&format!("Could not open in Files: {err}")));
+        }
+    }
+}
+
+/// One `gio open` of an already jailed directory. The tree is left unchanged.
+fn launch_gnome_files(dir: &Path) -> Result<(), String> {
+    let output = std::process::Command::new("gio")
+        .arg("open")
+        .arg(dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .map_err(|err| err.to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(gnome_files_failure(output.status, &output.stderr))
+    }
+}
+
+pub(crate) fn gnome_files_failure(status: std::process::ExitStatus, stderr: &[u8]) -> String {
+    let detail = String::from_utf8_lossy(stderr);
+    let line = detail
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .map(str::trim)
+        .unwrap_or("");
+    if line.is_empty() {
+        format!("gio open exited {status}")
+    } else {
+        line.to_string()
+    }
+}
+
+fn open_tree_activate(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.changes.tree_menu_rel.borrow().clone() else {
+        return;
+    };
+    if !reload.changes.venv_cache.borrow().activates(&rel) {
+        return;
+    }
+    let Some(name) = rel.file_name().and_then(|name| name.to_str()) else {
+        return;
+    };
+    let parent = rel.parent().unwrap_or(Path::new(""));
+    match workdir::terminal_open_dir(&repo, parent) {
+        Ok(dir) => {
+            let line = pane::terminal_activate_line(name);
+            open_tools_terminal_running(reload, &dir, &line);
+        }
+        Err(err) => {
+            reload.post_toast(adw::Toast::new(&format!(
+                "Could not open a terminal: {err}"
+            )));
+        }
+    }
+}
+
+fn open_tree_in_terminal(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let rel = reload
+        .changes
+        .tree_menu_rel
+        .borrow()
+        .clone()
+        .unwrap_or_default();
+    match workdir::terminal_open_dir(&repo, &rel) {
+        Ok(dir) => open_tools_terminal_at(reload, &dir),
+        Err(err) => {
+            reload.post_toast(adw::Toast::new(&format!(
+                "Could not open a terminal: {err}"
+            )));
+        }
+    }
 }
 
 pub(crate) fn hide_tree_menu(reload: &HistoryReload) {
@@ -1145,24 +1441,42 @@ pub(crate) fn tree_menu_model(
     pinned: bool,
     locked_dir: bool,
     folder_has_children: bool,
+    create_only: bool,
+    zip_file: bool,
+    activate: bool,
 ) -> gio::Menu {
     let menu = gio::Menu::new();
     let mut section = gio::Menu::new();
     let mut last_kind = None;
-    for &item in &workdir::tree_menu_items(target, folder_has_children) {
+    for &item in &workdir::tree_menu_items_for(target, folder_has_children, zip_file, activate) {
         if workdir::tree_menu_locked_hides(item, locked_dir) {
             continue;
         }
+        if create_only
+            && !matches!(
+                item,
+                workdir::TreeMenuItem::NewFile | workdir::TreeMenuItem::NewFolder
+            )
+        {
+            continue;
+        }
         let kind = match item {
-            workdir::TreeMenuItem::NewFile | workdir::TreeMenuItem::NewFolder => 0u8,
+            workdir::TreeMenuItem::NewFile
+            | workdir::TreeMenuItem::NewFolder
+            | workdir::TreeMenuItem::Compress
+            | workdir::TreeMenuItem::Extract => 0u8,
             workdir::TreeMenuItem::Copy
             | workdir::TreeMenuItem::Paste
             | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
             workdir::TreeMenuItem::Expand | workdir::TreeMenuItem::Collapse => 3,
             workdir::TreeMenuItem::PinWorklist => 4,
-            workdir::TreeMenuItem::Versions => 5,
             workdir::TreeMenuItem::Properties => 6,
+            workdir::TreeMenuItem::Open
+            | workdir::TreeMenuItem::Versions
+            | workdir::TreeMenuItem::OpenFiles
+            | workdir::TreeMenuItem::OpenTerminal => 7,
+            workdir::TreeMenuItem::Activate => 7,
         };
         if last_kind.is_some_and(|k| k != kind) {
             menu.append_section(None, &section);
@@ -1172,6 +1486,8 @@ pub(crate) fn tree_menu_model(
         let label = match item {
             workdir::TreeMenuItem::NewFile => "New file",
             workdir::TreeMenuItem::NewFolder => "New folder",
+            workdir::TreeMenuItem::Compress => "Compress",
+            workdir::TreeMenuItem::Extract => "Extract",
             workdir::TreeMenuItem::Copy => "Copy",
             workdir::TreeMenuItem::Paste => "Paste",
             workdir::TreeMenuItem::Rename => "Rename",
@@ -1181,6 +1497,10 @@ pub(crate) fn tree_menu_model(
             workdir::TreeMenuItem::Properties => "Properties",
             workdir::TreeMenuItem::Expand => "Expand",
             workdir::TreeMenuItem::Collapse => "Collapse",
+            workdir::TreeMenuItem::Open => "Open",
+            workdir::TreeMenuItem::OpenFiles => "Open in Files",
+            workdir::TreeMenuItem::OpenTerminal => "Open in Terminal",
+            workdir::TreeMenuItem::Activate => workdir::ACTIVATE_MENU_LABEL,
         };
         section.append(Some(label), Some(workdir::tree_menu_action_name(item)));
     }
@@ -1935,6 +2255,11 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
     let Some(rel) = reload.editor.current_rel() else {
         return;
     };
+    // The reserved zip is not an open document. A disk tick must not replace
+    // its card or drop the Files selection while the write is still running.
+    if super::compress_job::is_dest(reload, &rel) {
+        return;
+    }
     if !open_file_exists_on_disk(&repo, &rel) {
         close_deleted_open_file(reload, &rel);
         return;
@@ -2078,6 +2403,7 @@ fn open_file_exists_on_disk(repo: &Path, rel: &Path) -> bool {
 fn close_deleted_open_file(reload: &HistoryReload, rel: &Path) {
     reload.editor.cancel_autosave();
     reload.editor.drop_undo_path(rel);
+    reload.editor.close_missing_open_file(rel);
     if reload.changes.tree_current.borrow().as_deref() == Some(rel) {
         reload.changes.tree_current.replace(None);
     }
@@ -2172,6 +2498,32 @@ fn tree_filter_skips_walk(reload: &HistoryReload) -> bool {
     reload.changes.repo_name_echo.get() || reload.editor.repo_search_showing()
 }
 
+/// Local-only marks follow the clone link. A path set cached while linked
+/// must not survive Detach, and a restored link fills it again.
+fn refresh_tree_source_cache(reload: &HistoryReload, repo: &Path) {
+    let linked = crate::worktree::clone_record::read_clone_state_checked(repo)
+        .ok()
+        .flatten()
+        .is_some_and(|state| state.linked);
+    if !linked {
+        if reload.changes.tree_source_paths.borrow().is_some() {
+            reload.changes.tree_source_paths.replace(None);
+        }
+        return;
+    }
+    if reload.changes.tree_source_paths.borrow().is_some() {
+        return;
+    }
+    match git::source_owned_paths(repo) {
+        Ok(paths) => {
+            reload.changes.tree_source_paths.replace(paths);
+        }
+        Err(err) => {
+            eprintln!("Cannot classify Local only files: {err}");
+        }
+    }
+}
+
 pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
     // Opening a folder watches it. Collapsing stops that watch, except the
     // folder of a file that is still open. The list then re-reads the folder,
@@ -2185,17 +2537,7 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
         sync_files_empty(reload, 0);
         return;
     };
-    let source_missing = reload.changes.tree_source_paths.borrow().is_none();
-    if source_missing {
-        match git::source_owned_paths(&repo) {
-            Ok(paths) => {
-                reload.changes.tree_source_paths.replace(paths);
-            }
-            Err(err) => {
-                eprintln!("Cannot classify Local only files: {err}");
-            }
-        }
-    }
+    refresh_tree_source_cache(reload, &repo);
     let query = reload.changes.tree_filter.text().to_string();
     if reload.changes.repo_tree_linked.get() {
         let have_hits = reload.changes.repo_search_widgets.borrow().is_some();
@@ -2300,11 +2642,14 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
 pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleRow>) {
     let count = rows.len();
     sync_files_empty(reload, count);
-    let same = reload.changes.tree_rows.borrow().as_slice() == rows.as_slice();
+    let same = tree_rows_same(&reload.changes.tree_rows.borrow(), &rows);
     // reset_repo_view clears tree_rows without removing ListBox rows. An empty
     // repository then matches and would leave the previous files on screen.
+    // A finished zip keeps the same path, so this return would also leave its bar.
     let widgets = listbox_file_count(&reload.changes.files);
-    if same && widgets == count {
+    let chrome_stale = compress_chrome_stale(reload, &rows);
+    let icons_stale = venv_icons_stale(reload, &rows);
+    if same && widgets == count && !chrome_stale && !icons_stale {
         ensure_files_tail(&reload.changes.files);
         highlight_tree_place(reload);
         return;
@@ -2331,6 +2676,34 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
     }
     schedule_files_tree_scroll_settle(reload);
     sync_deleted_open_file(reload);
+}
+
+/// Path, name, and expansion. The directory mtime is a cache key, not a new row.
+fn tree_rows_same(left: &[workdir::VisibleRow], right: &[workdir::VisibleRow]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(left, right)| {
+            left.depth == right.depth
+                && left.expanded == right.expanded
+                && left.node.name == right.node.name
+                && left.node.rel == right.node.rel
+                && left.node.is_dir == right.node.is_dir
+        })
+}
+
+/// True when a remembered environment mark would paint a different icon.
+fn venv_icons_stale(reload: &HistoryReload, rows: &[workdir::VisibleRow]) -> bool {
+    let Some(root) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let mut cache = reload.changes.venv_cache.borrow_mut();
+    rows.iter().any(|row| {
+        let Some(mtime) = row.node.mtime else {
+            return false;
+        };
+        let before = cache.environment(&row.node.rel);
+        let after = cache.mark(&root, &row.node.rel, mtime).environment;
+        before != after
+    })
 }
 
 /// Show `rows` without building a Files row that is already on screen.
@@ -2466,6 +2839,12 @@ fn prune_missing_tree_place(reload: &HistoryReload) {
 
 /// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
 const TREE_ICON_PX: i32 = 16;
+/// Left inset of a depth-0 row. Guide lines use the same origin.
+const TREE_INDENT_BASE: i32 = 4;
+/// Extra inset for each nested level. Guide lines use the same step.
+const TREE_INDENT_STEP: i32 = 12;
+/// Gap between the arrow slot and the file or folder icon.
+const TREE_BOX_SPACING: i32 = 6;
 /// Pin glyph, about 25% under the 16px row icons. The slot stays 16px.
 const TREE_PIN_PX: i32 = 12;
 /// Change-dot glyph. Same size as the GitHub-tab pending dot. The slot stays 16px.
@@ -2592,13 +2971,14 @@ fn tree_row_chrome(
 pub(crate) fn append_tree_row(
     reload: &HistoryReload,
     row: &workdir::VisibleRow,
+    guide: &workdir::TreeGuide,
     set: Option<&IgnoreSet>,
     status_paths: &[&str],
     local_only: &[&str],
 ) {
     let display = &row.node.name;
     let rel = row.node.rel.to_string_lossy().into_owned();
-    let indent = 4 + i32::try_from(row.depth).unwrap_or(0) * 12;
+    let indent = TREE_INDENT_BASE + i32::try_from(row.depth).unwrap_or(0) * TREE_INDENT_STEP;
     let name = gtk::Label::builder()
         .label(display.as_str())
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -2608,9 +2988,15 @@ pub(crate) fn append_tree_row(
         .css_classes(["commit-file-name"])
         .build();
     sync_name_uncommitted(&name, row.node.is_dir, status_paths, &rel, local_only);
-    let dimmed = set.is_some_and(|set| set.is_dimmed(&rel, row.node.is_dir));
-    sync_name_ignored(&name, dimmed);
-    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let compressing = super::compress_job::is_dest(reload, row.node.rel.as_path());
+    if compressing {
+        name.add_css_class("files-compress-name");
+        sync_name_ignored(&name, false);
+    } else {
+        let dimmed = set.is_some_and(|set| set.is_dimmed(&rel, row.node.is_dir));
+        sync_name_ignored(&name, dimmed);
+    }
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, TREE_BOX_SPACING);
     box_.set_margin_start(indent);
     box_.set_margin_end(TREE_CHROME_END_PAD);
     box_.set_margin_top(TREE_ROW_Y_PAD);
@@ -2658,6 +3044,17 @@ pub(crate) fn append_tree_row(
         box_.append(&arrow);
         let folder = if row.node.rel == Path::new(".git-mgr") {
             APP_ICON_SYMBOLIC
+        } else if row.node.mtime.is_some_and(|mtime| {
+            reload.opened_repo.borrow().as_ref().is_some_and(|root| {
+                reload
+                    .changes
+                    .venv_cache
+                    .borrow_mut()
+                    .mark(root, &row.node.rel, mtime)
+                    .environment
+            })
+        }) {
+            workdir::VENV_ICON
         } else {
             tree_folder_icon_name(row.expanded)
         };
@@ -2702,13 +3099,34 @@ pub(crate) fn append_tree_row(
         reload.editor.worklist_has_pin(Path::new(&rel)),
         local_only,
     ));
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&box_));
+    overlay.set_overflow(gtk::Overflow::Visible);
+    if guide.horiz_parent.is_some() || !guide.verts.is_empty() {
+        overlay.add_overlay(&tree_guide_layer(guide, row.depth, row.node.is_dir));
+    }
+    if compressing {
+        let bar = gtk::ProgressBar::new();
+        bar.add_css_class("files-compress-bar");
+        bar.set_valign(gtk::Align::End);
+        bar.set_vexpand(false);
+        bar.set_hexpand(true);
+        bar.set_height_request(2);
+        bar.set_can_target(false);
+        overlay.add_overlay(&bar);
+        super::compress_job::attach_bar(reload, &bar);
+    }
     let widget = gtk::ListBoxRow::builder()
-        .child(&box_)
+        .child(&overlay)
         .activatable(true)
         .selectable(true)
         .tooltip_text(&rel)
         .css_classes(["commit-file"])
         .build();
+    if compressing {
+        widget.add_css_class("files-compressing");
+    }
+    widget.set_overflow(gtk::Overflow::Visible);
     widget.set_margin_top(TREE_ROW_GAP);
     let a11y = if row.node.is_dir {
         format!("{display}, folder")
@@ -2737,6 +3155,9 @@ pub(crate) fn append_tree_row(
             #[strong]
             repo_root,
             move |source, x, y| {
+                if super::compress_job::is_dest(&reload, &src_rel) {
+                    return None;
+                }
                 let on_arrow = source
                     .widget()
                     .is_some_and(|widget| drag_point_on_folder_arrow(&widget, x, y));
@@ -2845,6 +3266,9 @@ pub(crate) fn append_tree_row(
                 let repeat = file_click_repeats(&reload, &clicked);
                 if n_press >= 2 || repeat {
                     reload.changes.tree_open_click.borrow_mut().take();
+                    if super::compress_job::is_dest(&reload, Path::new(&path)) {
+                        return;
+                    }
                     let repo = reload.opened_repo.borrow().clone();
                     if let Some(repo) = repo {
                         let open_reload = reload.clone();
@@ -3033,15 +3457,8 @@ fn tree_path_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
 }
 
 fn tree_name_label(row: &gtk::ListBoxRow) -> Option<gtk::Widget> {
-    let child = row.child()?;
-    let mut node = child.first_child();
-    while let Some(widget) = node {
-        if widget.has_css_class("commit-file-name") {
-            return Some(widget);
-        }
-        node = widget.next_sibling();
-    }
-    None
+    row.child()
+        .and_then(|child| find_css_class(&child, "commit-file-name"))
 }
 
 fn sync_local_only(
@@ -3113,10 +3530,17 @@ fn sync_tree_row_chrome(
     pinned: bool,
     local_only: &[&str],
 ) {
+    let compressing = row.has_css_class("files-compressing");
     if let Some(name) = tree_name_label(row) {
         sync_name_uncommitted(&name, is_dir, status_paths, rel, local_only);
-        let dimmed = set.is_some_and(|set| set.is_dimmed(rel, is_dir));
-        sync_name_ignored(&name, dimmed);
+        if compressing {
+            name.add_css_class("files-compress-name");
+            sync_name_ignored(&name, false);
+        } else {
+            name.remove_css_class("files-compress-name");
+            let dimmed = set.is_some_and(|set| set.is_dimmed(rel, is_dir));
+            sync_name_ignored(&name, dimmed);
+        }
     }
     if let Some(pin) = tree_css_child(row, "files-row-pin") {
         show_row_glyph(&pin, editor::files_row_pin_visible(is_dir, pinned));
@@ -3290,6 +3714,58 @@ fn sync_files_empty(reload: &HistoryReload, row_count: usize) {
     reload.changes.files_empty.set_visible(show);
 }
 
+/// Take the accent line off every row. A finished zip keeps the same path, so a
+/// list that skips the rebuild would leave the line up.
+pub(crate) fn clear_compress_row_chrome(reload: &HistoryReload) {
+    let mut index = 0i32;
+    while let Some(row) = reload.changes.files.row_at_index(index) {
+        if row.has_css_class("files-compressing") {
+            row.remove_css_class("files-compressing");
+            strip_compress_bars(row.upcast_ref());
+            if let Some(name) = tree_name_label(&row) {
+                name.remove_css_class("files-compress-name");
+            }
+        }
+        index += 1;
+    }
+}
+
+fn strip_compress_bars(widget: &gtk::Widget) {
+    let mut next = widget.first_child();
+    while let Some(child) = next {
+        let following = child.next_sibling();
+        if child.has_css_class("files-compress-bar") {
+            child.unparent();
+        } else {
+            strip_compress_bars(&child);
+        }
+        next = following;
+    }
+}
+
+fn compress_chrome_stale(reload: &HistoryReload, rows: &[workdir::VisibleRow]) -> bool {
+    rows.iter().enumerate().any(|(index, row)| {
+        compress_row_needs_rebuild(reload, &reload.changes.files, index, row.node.rel.as_path())
+    })
+}
+
+/// The accent line is painted on the row widget. A finished job keeps the same
+/// path, so the list would otherwise reuse that widget and leave the line up.
+fn compress_row_needs_rebuild(
+    reload: &HistoryReload,
+    list: &gtk::ListBox,
+    index: usize,
+    rel: &Path,
+) -> bool {
+    let Ok(index) = i32::try_from(index) else {
+        return true;
+    };
+    let Some(row) = list.row_at_index(index) else {
+        return true;
+    };
+    row.has_css_class("files-compressing") != super::compress_job::is_dest(reload, rel)
+}
+
 fn listbox_widget_count(list: &gtk::ListBox) -> usize {
     let mut n = 0i32;
     while list.row_at_index(n).is_some() {
@@ -3354,16 +3830,30 @@ fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
     let list = &reload.changes.files;
     remove_files_tail(list);
     let old = reload.changes.tree_rows.borrow().clone();
+    let guides = workdir::tree_guide_lines(rows);
     if listbox_widget_count(list) != old.len() {
         clear_listbox(list);
-        for row in rows {
-            append_tree_row(reload, row, set.as_deref(), &status_refs, &local_only);
+        for (row, guide) in rows.iter().zip(guides.iter()) {
+            append_tree_row(
+                reload,
+                row,
+                guide,
+                set.as_deref(),
+                &status_refs,
+                &local_only,
+            );
         }
         ensure_files_tail(list);
         return;
     }
+    let old_guides = workdir::tree_guide_lines(&old);
     let mut prefix = 0;
-    while prefix < old.len() && prefix < rows.len() && old[prefix] == rows[prefix] {
+    while prefix < old.len()
+        && prefix < rows.len()
+        && old[prefix] == rows[prefix]
+        && old_guides[prefix] == guides[prefix]
+        && !compress_row_needs_rebuild(reload, list, prefix, rows[prefix].node.rel.as_path())
+    {
         prefix += 1;
     }
     let mut index = old.len();
@@ -3374,10 +3864,101 @@ fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
         };
         list.remove(&row);
     }
-    for row in &rows[prefix..] {
-        append_tree_row(reload, row, set.as_deref(), &status_refs, &local_only);
+    for (row, guide) in rows[prefix..].iter().zip(guides[prefix..].iter()) {
+        append_tree_row(
+            reload,
+            row,
+            guide,
+            set.as_deref(),
+            &status_refs,
+            &local_only,
+        );
     }
     ensure_files_tail(list);
+}
+
+fn tree_guide_layer(guide: &workdir::TreeGuide, depth: usize, is_dir: bool) -> gtk::DrawingArea {
+    let guide = guide.clone();
+    let area = gtk::DrawingArea::new();
+    area.add_css_class("files-tree-guide");
+    area.set_can_target(false);
+    area.set_can_focus(false);
+    area.set_hexpand(true);
+    area.set_vexpand(true);
+    area.set_overflow(gtk::Overflow::Visible);
+    area.set_accessible_role(gtk::AccessibleRole::Presentation);
+    area.set_draw_func(move |area, context, _width, height| {
+        paint_tree_guide(area, context, height, &guide, depth, is_dir);
+    });
+    area
+}
+
+fn guide_arrow_center(depth: usize) -> f64 {
+    let depth_px = i32::try_from(depth).unwrap_or(i32::MAX);
+    f64::from(TREE_INDENT_BASE.saturating_add(depth_px.saturating_mul(TREE_INDENT_STEP)))
+        + f64::from(TREE_ICON_PX) / 2.0
+}
+
+fn guide_join_x(depth: usize, is_dir: bool) -> f64 {
+    if is_dir {
+        return guide_arrow_center(depth);
+    }
+    let depth_px = i32::try_from(depth).unwrap_or(i32::MAX);
+    f64::from(
+        TREE_INDENT_BASE
+            .saturating_add(depth_px.saturating_mul(TREE_INDENT_STEP))
+            .saturating_add(TREE_ICON_PX)
+            .saturating_add(TREE_BOX_SPACING),
+    )
+}
+
+fn paint_guide_segment(context: &gtk::cairo::Context, x0: f64, y0: f64, x1: f64, y1: f64) {
+    context.move_to(x0, y0);
+    context.line_to(x1, y1);
+}
+
+fn paint_tree_guide(
+    area: &gtk::DrawingArea,
+    context: &gtk::cairo::Context,
+    height: i32,
+    guide: &workdir::TreeGuide,
+    depth: usize,
+    is_dir: bool,
+) {
+    let color = area.color();
+    let bottom = f64::from(height);
+    let mid = bottom / 2.0;
+    // The row's top margin is the gap between rows. Extend through it so the
+    // line stays continuous from the folder arrow to the last descendant.
+    let top = -f64::from(TREE_ROW_GAP);
+    context.set_source_rgba(
+        f64::from(color.red()),
+        f64::from(color.green()),
+        f64::from(color.blue()),
+        f64::from(color.alpha()),
+    );
+    context.set_line_width(1.0);
+    context.set_line_cap(gtk::cairo::LineCap::Square);
+    let _ = context.save();
+    context.reset_clip();
+    for span in &guide.verts {
+        let x = guide_arrow_center(span.depth);
+        let (y0, y1) = match span.vert {
+            workdir::TreeGuideVert::Start => (mid, bottom),
+            workdir::TreeGuideVert::End => (top, mid),
+            workdir::TreeGuideVert::Through => (top, bottom),
+        };
+        paint_guide_segment(context, x, y0, x, y1);
+    }
+    if let Some(parent) = guide.horiz_parent {
+        let x0 = guide_arrow_center(parent);
+        let x1 = guide_join_x(depth, is_dir);
+        if x1 > x0 {
+            paint_guide_segment(context, x0, mid, x1, mid);
+        }
+    }
+    let _ = context.stroke();
+    let _ = context.restore();
 }
 
 fn bind_files_tree_scroll(reload: &HistoryReload) {
@@ -4230,6 +4811,10 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
         return;
     }
     if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    if super::compress_job::is_dest(reload, rel) {
+        super::compress_job::show_card(reload);
         return;
     }
     if let Err(err) = open_worktree_file(reload, rel, true) {
@@ -9407,6 +9992,10 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
         return;
     }
     cancel_folder_tally(reload);
+    if super::compress_job::is_dest(reload, &rel) {
+        super::compress_job::show_card(reload);
+        return;
+    }
     if reload.editor.shows(&rel) && !reload.editor.compare_showing() {
         refresh_open_file_from_disk(reload);
         return;
@@ -9451,6 +10040,11 @@ pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
     highlight_tree_place(reload);
     close_file_versions(reload);
     reload.content_host.set_visible_child_name("editor");
+    if !reload.editor.compare_showing() {
+        if let Some(rel) = reload.editor.current_rel() {
+            reload.editor.close_missing_open_file(&rel);
+        }
+    }
     present_repository_data(reload);
 }
 
@@ -9678,6 +10272,11 @@ pub(crate) fn tree_edit_from_gdk(
 }
 
 pub(crate) fn handle_tree_edit(reload: &HistoryReload, edit: workdir::TreeEdit) {
+    if matches!(edit, workdir::TreeEdit::Delete | workdir::TreeEdit::Rename)
+        && current_tree_rel(reload).is_some_and(|rel| super::compress_job::is_dest(reload, &rel))
+    {
+        return;
+    }
     reload.changes.tree_menu_rel.replace(None);
     match edit {
         workdir::TreeEdit::Copy => tree_copy(reload),
@@ -13275,6 +13874,32 @@ mod open_in_files_tests {
         labels
     }
 
+    fn menu_sections(menu: &gio::Menu) -> Vec<Vec<String>> {
+        use gtk::gio::prelude::MenuModelExt;
+        use gtk::prelude::Cast;
+
+        let model = menu.upcast_ref::<gio::MenuModel>();
+        let mut sections = Vec::new();
+        for index in 0..model.n_items() {
+            let Some(section) = model.item_link(index, gio::MENU_LINK_SECTION) else {
+                continue;
+            };
+            let mut labels = Vec::new();
+            for item in 0..section.n_items() {
+                let Some(value) =
+                    section.item_attribute_value(item, gio::MENU_ATTRIBUTE_LABEL, None)
+                else {
+                    continue;
+                };
+                if let Some(label) = value.get::<String>() {
+                    labels.push(label);
+                }
+            }
+            sections.push(labels);
+        }
+        sections
+    }
+
     fn append_menu_labels(model: &gio::MenuModel, labels: &mut Vec<String>) {
         use gtk::gio::prelude::MenuModelExt;
 
@@ -13293,12 +13918,142 @@ mod open_in_files_tests {
 
     #[gtk::test]
     fn expand_collapse_menu_shows_only_for_a_folder_with_children() {
-        let labels =
-            |target, children| menu_labels(&tree_menu_model(target, false, false, children));
+        let labels = |target, children| {
+            menu_labels(&tree_menu_model(
+                target, false, false, children, false, false, false,
+            ))
+        };
         let folder = labels(workdir::TreeMenuTarget::Folder, true);
         assert!(folder.iter().any(|label| label == "Expand"));
         assert!(folder.iter().any(|label| label == "Collapse"));
         assert!(!folder.iter().any(|label| label.contains("All")));
+        let at = |label: &str| {
+            folder
+                .iter()
+                .position(|item| item == label)
+                .unwrap_or_else(|| panic!("{label} missing"))
+        };
+        assert!(at("Collapse") < at("Open in Files"));
+        assert_eq!(at("Open in Files") + 1, at("Open in Terminal"));
+        assert_eq!(at("Open in Terminal") + 1, at("Properties"));
+        let sections = menu_sections(&tree_menu_model(
+            workdir::TreeMenuTarget::Folder,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+        ));
+        let open_at = sections
+            .iter()
+            .position(|section| section.iter().any(|label| label == "Open in Files"))
+            .expect("Open in Files section");
+        assert_eq!(
+            sections[open_at],
+            ["Open in Files".to_string(), "Open in Terminal".to_string()]
+        );
+        assert_eq!(
+            sections[open_at + 1],
+            ["Properties".to_string()],
+            "Properties stays in the next section"
+        );
+        let live = menu_sections(&tree_menu_model(
+            workdir::TreeMenuTarget::Folder,
+            false,
+            false,
+            true,
+            false,
+            false,
+            true,
+        ));
+        assert_eq!(
+            live[open_at],
+            [
+                "Open in Files".to_string(),
+                "Open in Terminal".to_string(),
+                "└─ /activate".to_string()
+            ]
+        );
+        let empty_sections = menu_sections(&tree_menu_model(
+            workdir::TreeMenuTarget::Empty,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert_eq!(
+            empty_sections.last().map(Vec::as_slice),
+            Some(["Open in Files".to_string(), "Open in Terminal".to_string()].as_slice())
+        );
+        let empty = labels(workdir::TreeMenuTarget::Empty, false);
+        assert_eq!(empty.last().map(String::as_str), Some("Open in Terminal"));
+        assert_eq!(
+            empty.get(empty.len().wrapping_sub(2)).map(String::as_str),
+            Some("Open in Files")
+        );
+        let file = labels(workdir::TreeMenuTarget::File, false);
+        let many = labels(workdir::TreeMenuTarget::Many, true);
+        assert!(!file.iter().any(|label| label == "Open in Files"));
+        assert!(!many.iter().any(|label| label == "Open in Files"));
+        assert!(file.iter().any(|label| label == "Open"));
+        assert_eq!(file.get(2).map(String::as_str), Some("Compress"));
+        assert_eq!(folder.get(2).map(String::as_str), Some("Compress"));
+        assert!(!empty.iter().any(|label| label == "Compress"));
+        assert!(!many.iter().any(|label| label == "Compress"));
+        assert!(!many.iter().any(|label| label == "Open"));
+        assert!(!folder.iter().any(|label| label == "Open"));
+        let file_sections = menu_sections(&tree_menu_model(
+            workdir::TreeMenuTarget::File,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+        ));
+        let zip_sections = menu_sections(&tree_menu_model(
+            workdir::TreeMenuTarget::File,
+            false,
+            false,
+            false,
+            false,
+            true,
+            false,
+        ));
+        assert_eq!(
+            zip_sections.first().map(Vec::as_slice),
+            Some(
+                [
+                    "New file".to_string(),
+                    "New folder".to_string(),
+                    "Extract".to_string()
+                ]
+                .as_slice()
+            )
+        );
+        let open_file_at = file_sections
+            .iter()
+            .position(|section| section.iter().any(|label| label == "Open"))
+            .expect("Open section");
+        assert_eq!(
+            file_sections[open_file_at],
+            ["Open".to_string(), "Versions".to_string()]
+        );
+        assert_eq!(file_sections[open_file_at + 1], ["Properties".to_string()]);
+        assert_eq!(
+            file_sections.first().map(Vec::as_slice),
+            Some(
+                [
+                    "New file".to_string(),
+                    "New folder".to_string(),
+                    "Compress".to_string()
+                ]
+                .as_slice()
+            )
+        );
         for (target, children) in [
             (workdir::TreeMenuTarget::Folder, false),
             (workdir::TreeMenuTarget::File, true),
@@ -19898,20 +20653,21 @@ pub(crate) fn repo_find_row_names(reload: &HistoryReload) -> Vec<String> {
 
 #[cfg(test)]
 pub(crate) fn repo_clipboard_text() -> String {
-    let clipboard = gtk::gdk::Display::default().expect("display").clipboard();
-    let slot = Rc::new(RefCell::new(None::<String>));
-    let out = Rc::clone(&slot);
-    gtk::glib::MainContext::ref_thread_default().spawn_local(async move {
-        let text = match clipboard.read_text_future().await {
-            Ok(Some(value)) => value.to_string(),
-            Ok(None) => String::new(),
-            Err(err) => format!("clipboard-error:{err}"),
-        };
-        *out.borrow_mut() = Some(text);
-    });
-    crate::test_support::pump_until("clipboard text", || slot.borrow().is_some());
-    let text = slot.borrow().clone().unwrap_or_default();
-    text
+    use gtk::gdk::prelude::ContentProviderExtManual;
+    use gtk::prelude::DisplayExt;
+
+    // `set_text` stores a local provider. Pumping `read_text` lets Wayland
+    // cancel that claim, and the clipboard formats are then empty.
+    let display = gtk::gdk::Display::default().expect("display");
+    let Some(content) = display.clipboard().content() else {
+        return "clipboard-error:no local content".to_string();
+    };
+    match content.value(gtk::glib::Type::STRING) {
+        Ok(value) => value
+            .get::<String>()
+            .unwrap_or_else(|_| "clipboard-error:local content is not text".to_string()),
+        Err(err) => format!("clipboard-error:{err}"),
+    }
 }
 
 #[cfg(test)]

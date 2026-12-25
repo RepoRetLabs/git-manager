@@ -3,14 +3,13 @@
 
 Changed files come from density.py (``git diff --name-only HEAD`` plus
 untracked ``src/**/*.rs``). One filter per line, then exit 0. ``--run``
-executes ``cargo test --offline --bin git-mgr <filter>`` once per filter.
+executes each filter through ``test_git_mgr.py`` (counter and failures only).
 No changed ``.rs`` files prints ``no changed rust files``.
 """
 from __future__ import annotations
 
 import argparse
 import importlib.util
-import subprocess
 import sys
 from pathlib import Path
 
@@ -73,6 +72,16 @@ def filters_for(root: Path, files: list[Path]) -> list[str]:
     return found
 
 
+def _load_reporter():
+    path = Path(__file__).resolve().with_name("test_git_mgr.py")
+    spec = importlib.util.spec_from_file_location("git_manager_test_git_mgr", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main(argv: list[str] | None = None) -> int:
     """Print filters. Run cargo only when ``--run`` is set."""
     parser = argparse.ArgumentParser(
@@ -81,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--run",
         action="store_true",
-        help="Run cargo test --offline --bin git-mgr once per filter.",
+        help="Run each filter through test_git_mgr.py.",
     )
     args = parser.parse_args(argv)
     root = DENSITY.repo_root()
@@ -97,18 +106,11 @@ def main(argv: list[str] | None = None) -> int:
         print(name)
     if not args.run:
         return 0
+    reporter = _load_reporter()
     for name in names:
-        try:
-            proc = subprocess.run(
-                ["cargo", "test", "--offline", "--bin", "git-mgr", name],
-                cwd=root,
-                check=False,
-            )
-        except OSError as err:
-            print(f"cargo test failed: {err}", file=sys.stderr)
-            return 1
-        if proc.returncode != 0:
-            return proc.returncode
+        code = reporter.run(root, [name])
+        if code != 0:
+            return code
     return 0
 
 

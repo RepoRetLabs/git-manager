@@ -429,7 +429,12 @@ impl super::EditorPane {
         let Some(rel) = self.current_rel.borrow().clone() else {
             return false;
         };
-        matches!(self.phase_of(&rel), Some(LoadPhase::Loading { .. }))
+        // A failed stream stays partial and read-only. A status refresh must
+        // not replace that buffer with the whole file.
+        matches!(
+            self.phase_of(&rel),
+            Some(LoadPhase::Loading { .. } | LoadPhase::Failed)
+        )
     }
 
     pub(super) fn compare_side_streaming(&self, right: bool) -> bool {

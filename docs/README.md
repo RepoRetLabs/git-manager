@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.126"
+version: "1.0.127"
 status: current
 audience:
   - ai-agents
@@ -14,7 +14,7 @@ related:
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
   - ./research/README.md
-last_updated: "2026-12-19"
+last_updated: "2026-12-24"
 ---
 
 # docs/ — AI resource workspace
@@ -28,7 +28,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Module | Path | Enabled? | Purpose |
 |--------|------|----------|---------|
 | Concept | `docs/concept/` | yes | Shipped stack ([PLAN-CONCEPT](./concept/PLAN-CONCEPT.md)); parked [branch-sessions](./concept/branch-sessions.md) |
-| Resources | `docs/resources/` | yes | Curated Debian policy maps |
+| Resources | `docs/resources/` | yes | Debian policy maps and [cargo commands](./resources/cargo.md) |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | yes | [core-host-architecture](./research/core-host-architecture/README.md). The road is [product-road](./plan/product-road/WORKBOARD.md) (not L4; not a program) |
 | Plan | `docs/plan/` | yes | Open annex: none. Archaeology: [plan/archive](./plan/archive/), including [review-clean-v1](./plan/archive/review-clean-v1/README.md), [switch-quiet-v1](./plan/archive/switch-quiet-v1/README.md), [stability-v1](./plan/archive/stability-v1/README.md), and [superseded clone-repair evidence](./plan/archive/clone-repair-superseded-2026-12-03.md) |

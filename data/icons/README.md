@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor install tree for the app ring and vendored symbolics, plus Adwaita noun-folder portability catalog. Open when adding a symbolic; not desktop or gschema.
-version: "1.1.5"
+version: "1.1.6"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../meson.build
   - ../../packaging/linux/debian/deb13/copyright
   - ./Adwaita/README.md
-last_updated: "2026-10-28"
+last_updated: "2026-12-24"
 ---
 
 # data/icons/
@@ -48,6 +48,7 @@ Add the SVG under the matching [Adwaita noun folder](./Adwaita/README.md), list 
 
 | Version | Notes |
 |---------|--------|
+| 1.1.6 | Original `ruler-right-symbolic` for the still-image Measure button (2026-12-24) |
 | 1.1.5 | In-app icons install into the `git-manager` theme. Six Adwaita names join the catalog (2026-10-28) |
 | 1.1.4 | Do not install `lang-function-symbolic.svg`; GtkSourceView owns that hicolor path (2026-10-28) |
 | 1.1.3 | Debian copyright link is `packaging/linux/debian/deb13/copyright` (2026-10-24) |

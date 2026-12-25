@@ -957,6 +957,8 @@ pub(crate) struct ChangesPane {
     /// The first click replaces the row, so the gesture's press count does not.
     pub(crate) tree_open_click: Rc<RefCell<Option<(PathBuf, Instant)>>>,
     pub(crate) tree_picks: Rc<RefCell<Vec<PathBuf>>>,
+    /// Environment folders remembered for this open repository.
+    pub(crate) venv_cache: Rc<RefCell<workdir::VenvCache>>,
     /// Right file whose Files row is dimmed because it is tucked. `None` when both are showing.
     pub(crate) tucked_dim: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
@@ -1073,4 +1075,6 @@ pub(crate) struct ChangesPane {
     /// Drops a line-count result that started before the latest status.
     pub(crate) line_stat_gen: Rc<Cell<u64>>,
     pub(crate) line_stat_poll: Rc<RefCell<Option<glib::SourceId>>>,
+    /// One Files zip. The row stays gray until this is cleared.
+    pub(crate) compress: Rc<RefCell<Option<crate::host::linux::common::ui::compress_job::Live>>>,
 }

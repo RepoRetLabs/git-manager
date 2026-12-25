@@ -1088,7 +1088,7 @@ fn t7_load_file_skips_align_and_diff_tags() {
     let end = rest.find("fn toggle_tree_dir").expect("toggle_tree_dir");
     let body = &rest[..end];
     assert!(body.contains("load_file"));
-    assert!(!body.contains("load_preview"));
+    assert!(!body.replace("reload_preview", "").contains("load_preview"));
     assert!(!body.contains("show_sides"));
 }
 
@@ -1533,12 +1533,45 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(!empty.contains(&TreeMenuItem::Versions));
     assert!(!empty.contains(&TreeMenuItem::PinWorklist));
     assert!(!empty.contains(&TreeMenuItem::Properties));
+    assert!(!file.contains(&TreeMenuItem::OpenTerminal));
+    assert!(folder.contains(&TreeMenuItem::OpenTerminal));
+    assert!(empty.contains(&TreeMenuItem::OpenTerminal));
+    assert!(file.contains(&TreeMenuItem::Open));
+    assert_eq!(file[2], TreeMenuItem::Compress);
+    assert_eq!(folder[2], TreeMenuItem::Compress);
+    assert!(!empty.contains(&TreeMenuItem::Compress));
+    assert!(!folder.contains(&TreeMenuItem::Open));
+    assert!(!empty.contains(&TreeMenuItem::Open));
+    assert!(!file.contains(&TreeMenuItem::OpenFiles));
+    assert!(folder.contains(&TreeMenuItem::OpenFiles));
+    assert!(empty.contains(&TreeMenuItem::OpenFiles));
     assert_eq!(file.last(), Some(&TreeMenuItem::Properties));
     assert_eq!(folder.last(), Some(&TreeMenuItem::Properties));
     assert_eq!(
+        folder[folder.len() - 2],
+        TreeMenuItem::OpenTerminal,
+        "Open in Terminal sits above Properties"
+    );
+    assert_eq!(
+        folder[folder.len() - 3],
+        TreeMenuItem::OpenFiles,
+        "Open in Files sits above Open in Terminal"
+    );
+    assert_eq!(empty.last(), Some(&TreeMenuItem::OpenTerminal));
+    assert_eq!(
+        empty[empty.len() - 2],
+        TreeMenuItem::OpenFiles,
+        "empty space ends with Open in Files, then Open in Terminal"
+    );
+    assert_eq!(
         file[file.len() - 2],
         TreeMenuItem::Versions,
-        "Versions sits above Properties"
+        "Versions sits below Open"
+    );
+    assert_eq!(
+        file[file.len() - 3],
+        TreeMenuItem::Open,
+        "Open sits above Versions"
     );
     assert_eq!(tree_menu_target(false, true, 1), TreeMenuTarget::Empty);
     assert_eq!(tree_menu_target(true, true, 1), TreeMenuTarget::Folder);
@@ -1551,11 +1584,50 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(many.contains(&TreeMenuItem::Properties));
     assert!(!many.contains(&TreeMenuItem::NewFile));
     assert!(!many.contains(&TreeMenuItem::NewFolder));
+    assert!(!many.contains(&TreeMenuItem::Compress));
+    let zip = tree_menu_items_for(TreeMenuTarget::File, false, true, false);
+    assert_eq!(zip[2], TreeMenuItem::Extract);
+    assert!(!zip.contains(&TreeMenuItem::Compress));
+    assert!(zip.contains(&TreeMenuItem::Open));
+    let plain = tree_menu_items_for(TreeMenuTarget::File, false, false, false);
+    assert_eq!(plain[2], TreeMenuItem::Compress);
+    assert!(!plain.contains(&TreeMenuItem::Extract));
     assert!(!many.contains(&TreeMenuItem::Rename));
     assert!(!many.contains(&TreeMenuItem::Expand));
     assert!(!many.contains(&TreeMenuItem::Collapse));
     assert!(!many.contains(&TreeMenuItem::Versions));
     assert!(!many.contains(&TreeMenuItem::PinWorklist));
+    assert!(!many.contains(&TreeMenuItem::OpenTerminal));
+    assert!(!many.contains(&TreeMenuItem::Open));
+    assert!(!many.contains(&TreeMenuItem::OpenFiles));
+    let with_children = tree_menu_items(TreeMenuTarget::Folder, true);
+    let files_at = with_children
+        .iter()
+        .position(|item| *item == TreeMenuItem::OpenFiles)
+        .expect("Open in Files");
+    let terminal_at = with_children
+        .iter()
+        .position(|item| *item == TreeMenuItem::OpenTerminal)
+        .expect("Open in Terminal");
+    let props_at = with_children
+        .iter()
+        .position(|item| *item == TreeMenuItem::Properties)
+        .expect("Properties");
+    let collapse_at = with_children
+        .iter()
+        .position(|item| *item == TreeMenuItem::Collapse)
+        .expect("Collapse");
+    assert!(collapse_at < files_at);
+    assert_eq!(
+        files_at + 1,
+        terminal_at,
+        "Open in Files sits with Open in Terminal"
+    );
+    assert_eq!(
+        terminal_at + 1,
+        props_at,
+        "Open in Terminal keeps its own place above Properties"
+    );
 }
 
 #[test]
@@ -2485,6 +2557,216 @@ fn t8_tree_menu_expand_collapse_action_names() {
         tree_menu_action_name(TreeMenuItem::Properties),
         "tree.properties"
     );
+    assert_eq!(
+        tree_menu_action_name(TreeMenuItem::OpenTerminal),
+        "tree.open-terminal"
+    );
+    assert_eq!(
+        tree_menu_action(TreeMenuItem::OpenTerminal),
+        TreeMenuAction::OpenTerminal
+    );
+    assert_eq!(tree_menu_action_name(TreeMenuItem::Open), "tree.open");
+    assert_eq!(tree_menu_action(TreeMenuItem::Open), TreeMenuAction::Open);
+    assert_eq!(
+        tree_menu_action_name(TreeMenuItem::OpenFiles),
+        "tree.open-files"
+    );
+    assert_eq!(
+        tree_menu_action(TreeMenuItem::OpenFiles),
+        TreeMenuAction::OpenFiles
+    );
+    assert_eq!(
+        tree_menu_action_name(TreeMenuItem::Activate),
+        "tree.activate"
+    );
+    assert_eq!(
+        tree_menu_action(TreeMenuItem::Activate),
+        TreeMenuAction::Activate
+    );
+    let shown = tree_menu_items_for(TreeMenuTarget::Folder, true, false, true);
+    let files_at = shown
+        .iter()
+        .position(|item| *item == TreeMenuItem::OpenFiles)
+        .expect("Open in Files");
+    let activate_at = shown
+        .iter()
+        .position(|item| *item == TreeMenuItem::Activate)
+        .expect("Activate");
+    let terminal_at = shown
+        .iter()
+        .position(|item| *item == TreeMenuItem::OpenTerminal)
+        .expect("Open in Terminal");
+    assert_eq!(files_at + 1, terminal_at);
+    assert_eq!(terminal_at + 1, activate_at);
+    assert!(
+        !tree_menu_items_for(TreeMenuTarget::Folder, true, false, false)
+            .contains(&TreeMenuItem::Activate)
+    );
+    assert!(
+        !tree_menu_items_for(TreeMenuTarget::File, false, false, true)
+            .contains(&TreeMenuItem::Activate)
+    );
+}
+
+#[test]
+fn venv_look_runs_once_until_the_directory_mtime_changes() {
+    let tmp = tempfile::tempdir().expect("temp");
+    fs::create_dir_all(tmp.path().join(".git")).expect("git");
+    fs::create_dir_all(tmp.path().join("lab/bin")).expect("lab");
+    fs::write(tmp.path().join("lab/pyvenv.cfg"), "home = /usr\n").expect("cfg");
+    fs::write(tmp.path().join("lab/bin/activate"), "export VIRTUAL_ENV\n").expect("activate");
+    fs::create_dir_all(tmp.path().join("notes")).expect("notes");
+    let mtime = fs::metadata(tmp.path().join("lab"))
+        .expect("meta")
+        .modified()
+        .expect("mtime");
+    let mut cache = VenvCache::default();
+    reset_venv_looks();
+    let found = cache.mark(tmp.path(), Path::new("lab"), mtime);
+    assert!(found.environment);
+    assert!(found.activate);
+    assert!(cache.activates(Path::new("lab")));
+    let again = cache.mark(tmp.path(), Path::new("lab"), mtime);
+    assert_eq!(again, found);
+    assert_eq!(venv_looks(), 1);
+    let plain_mtime = fs::metadata(tmp.path().join("notes"))
+        .expect("notes meta")
+        .modified()
+        .expect("notes mtime");
+    let plain = cache.mark(tmp.path(), Path::new("notes"), plain_mtime);
+    assert!(!plain.environment);
+    assert!(!plain.activate);
+    assert!(!cache.activates(Path::new("notes")));
+    let _ = cache.mark(tmp.path(), Path::new("notes"), plain_mtime);
+    assert_eq!(venv_looks(), 2);
+    fs::remove_file(tmp.path().join("lab/bin/activate")).expect("drop activate");
+    let kept = cache.mark(tmp.path(), Path::new("lab"), mtime);
+    assert!(kept.activate);
+    assert_eq!(venv_looks(), 2);
+    let later = mtime + std::time::Duration::from_secs(5);
+    let repaired = cache.mark(tmp.path(), Path::new("lab"), later);
+    assert!(repaired.environment);
+    assert!(!repaired.activate);
+    assert_eq!(venv_looks(), 3);
+    assert_eq!(
+        crate::pane::terminal_activate_line("lab"),
+        "source 'lab/bin/activate'"
+    );
+    assert_eq!(
+        crate::pane::terminal_activate_line("my lab"),
+        "source 'my lab/bin/activate'"
+    );
+}
+
+#[test]
+fn terminal_open_dir_uses_the_folder_or_the_root_and_refuses_an_escape() {
+    let tmp = tree();
+    let root = tmp.path().canonicalize().expect("root");
+    assert_eq!(
+        terminal_open_dir(tmp.path(), Path::new("")).expect("root"),
+        root
+    );
+    let src = terminal_open_dir(tmp.path(), Path::new("src")).expect("src");
+    assert_eq!(src, root.join("src"));
+    assert!(matches!(
+        terminal_open_dir(tmp.path(), Path::new("README.md")),
+        Err(WorkdirError::NotFound)
+    ));
+    fs::create_dir(tmp.path().join("nested")).expect("nested");
+    symlink(tmp.path().join("nested"), tmp.path().join("linkdir")).expect("linkdir");
+    assert_eq!(
+        terminal_open_dir(tmp.path(), Path::new("linkdir")).expect("inside link"),
+        root.join("nested")
+    );
+    symlink(
+        tmp.path().join("missing-dir"),
+        tmp.path().join("dangling-dir"),
+    )
+    .expect("dangling");
+    assert!(matches!(
+        terminal_open_dir(tmp.path(), Path::new("dangling-dir")),
+        Err(WorkdirError::Outside)
+    ));
+    let outside = tempfile::tempdir().expect("outside");
+    symlink(outside.path(), tmp.path().join("escape")).expect("escape");
+    assert!(matches!(
+        terminal_open_dir(tmp.path(), Path::new("escape")),
+        Err(WorkdirError::Outside)
+    ));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let open = WINDOW
+        .find("fn open_tree_in_terminal")
+        .expect("open_tree_in_terminal");
+    let open_body = &WINDOW[open..open + 700];
+    assert!(open_body.contains("terminal_open_dir"));
+    assert!(open_body.contains("open_tools_terminal_at"));
+    let host = WINDOW
+        .find("fn open_tools_terminal_at")
+        .expect("open_tools_terminal_at");
+    let host_end = WINDOW[host..]
+        .find("pub(crate) fn activate_close_tools_tab")
+        .expect("activate_close_tools_tab");
+    let host_body = &WINDOW[host..host + host_end];
+    assert!(host_body.contains("add_tools_terminal_tab_in(reload, true, Some(cwd))"));
+    assert!(!host_body.contains("spawn_async"));
+    let spawn = include_str!("../host/linux/common/tools/terminal.rs");
+    assert_eq!(spawn.matches("spawn_async").count(), 1);
+}
+
+#[test]
+fn open_in_files_launches_gio_on_the_jailed_directory() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let open = WINDOW
+        .find("fn open_tree_in_files")
+        .expect("open_tree_in_files");
+    let open_end = WINDOW[open..]
+        .find("fn launch_gnome_files")
+        .expect("launch_gnome_files");
+    let open_body = &WINDOW[open..open + open_end];
+    assert!(open_body.contains("terminal_open_dir"));
+    assert!(open_body.contains("launch_gnome_files"));
+    assert!(open_body.contains("Could not open in Files:"));
+    let launch = WINDOW
+        .find("fn launch_gnome_files")
+        .expect("launch_gnome_files");
+    let launch_end = WINDOW[launch..]
+        .find("fn gnome_files_failure")
+        .expect("gnome_files_failure");
+    let launch_body = &WINDOW[launch..launch + launch_end];
+    assert!(launch_body.contains("Command::new(\"gio\")"));
+    assert!(launch_body.contains(".arg(\"open\")"));
+    assert!(launch_body.contains(".arg(dir)"));
+    assert!(!launch_body.contains("Command::new(\"sh\")"));
+    assert!(!launch_body.contains("Command::new(\"bash\")"));
+    let files_tree = include_str!("../host/linux/common/ui/files_tree.rs");
+    assert_eq!(files_tree.matches("Command::new(\"gio\")").count(), 1);
+    let model = files_tree
+        .find("pub(crate) fn tree_menu_model")
+        .expect("tree_menu_model");
+    let model_end = files_tree[model..]
+        .find("\npub(crate) fn sync_repo_tab")
+        .expect("sync_repo_tab");
+    let model_body = &files_tree[model..model + model_end];
+    assert!(model_body.contains("TreeMenuItem::OpenFiles"));
+    assert!(model_body.contains("TreeMenuItem::OpenTerminal => 7"));
+    let open_file = WINDOW.find("fn open_tree_file").expect("open_tree_file");
+    let open_file_end = WINDOW[open_file..]
+        .find("fn open_tree_in_files")
+        .expect("open_tree_in_files");
+    let open_file_body = &WINDOW[open_file..open_file + open_file_end];
+    assert!(open_file_body.contains("present_native_open"));
+    assert!(!open_file_body.contains("Command::new"));
+    assert!(model_body.contains("\"Open in Files\""));
+    let status = std::process::Command::new("false").status().expect("false");
+    assert_eq!(
+        crate::host::linux::common::ui::files_tree::gnome_files_failure(
+            status,
+            b"\n  No application is registered \nmore\n"
+        ),
+        "No application is registered"
+    );
+    let empty = crate::host::linux::common::ui::files_tree::gnome_files_failure(status, b" \n");
+    assert!(empty.starts_with("gio open exited "), "{empty}");
 }
 
 #[test]
@@ -2562,6 +2844,145 @@ fn tree_properties_format_mode_and_size() {
     assert_eq!(format_byte_size(1500), "1.5 kB");
     assert!(!unix_user_name(0).is_empty());
     assert!(!unix_group_name(0).is_empty());
+    assert_eq!(format_pixel_extent(1), "1 pixel");
+    assert_eq!(format_pixel_extent(12), "12 pixels");
+}
+
+#[test]
+fn tree_properties_still_image_size_and_birth_time() {
+    let tmp = tree();
+    let root = tmp.path();
+    write_still(root, "dot.png", 12, 7, image::ImageFormat::Png);
+    write_still(root, "Photo.JPEG", 4, 9, image::ImageFormat::Jpeg);
+    write_still(root, "tile.bmp", 3, 5, image::ImageFormat::Bmp);
+    fs::write(
+        root.join("mark.svg"),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="15"><rect width="40" height="15"/></svg>"#,
+    )
+    .expect("svg");
+    fs::write(root.join("bad.png"), b"not a png").expect("bad png");
+    fs::write(root.join("song.mp3"), b"ID3").expect("audio");
+    fs::write(root.join("clip.mp4"), b"ftyp").expect("video");
+    fs::write(root.join("note.gif"), b"GIF89a").expect("gif");
+    fs::create_dir(root.join("art")).expect("art");
+    write_still(
+        &root.join("art"),
+        "pixel.png",
+        8,
+        2,
+        image::ImageFormat::Png,
+    );
+    std::os::unix::fs::symlink("art/pixel.png", root.join("shot.png")).expect("inside link");
+    std::os::unix::fs::symlink("missing.png", root.join("dangling.png")).expect("dangling");
+    std::os::unix::fs::symlink("/etc/hostname", root.join("out.png")).expect("outside link");
+
+    let png = load_path_properties(root, Path::new("dot.png")).expect("png");
+    assert_eq!((png.width, png.height), (Some(12), Some(7)));
+    assert!(!png.text_counts);
+    let readme = load_path_properties(root, Path::new("README.md")).expect("readme");
+    assert!(readme.text_counts);
+    fs::write(root.join("blob.dat"), b"a\0b").expect("binary");
+    let blob = load_path_properties(root, Path::new("blob.dat")).expect("blob");
+    assert!(!blob.text_counts);
+    let jpeg = load_path_properties(root, Path::new("Photo.JPEG")).expect("jpeg");
+    assert_eq!((jpeg.width, jpeg.height), (Some(4), Some(9)));
+    let bmp = load_path_properties(root, Path::new("tile.bmp")).expect("bmp");
+    assert_eq!((bmp.width, bmp.height), (Some(3), Some(5)));
+    let svg = load_path_properties(root, Path::new("mark.svg")).expect("svg");
+    assert_eq!((svg.width, svg.height), (Some(40), Some(15)));
+    let shot = load_path_properties(root, Path::new("shot.png")).expect("inside link");
+    assert_eq!(shot.kind, PathKind::File);
+    assert_eq!((shot.width, shot.height), (Some(8), Some(2)));
+
+    for name in ["README.md", "bad.png", "song.mp3", "clip.mp4", "note.gif"] {
+        let info = load_path_properties(root, Path::new(name)).expect(name);
+        assert_eq!((info.width, info.height), (None, None), "{name}");
+    }
+    let dangling = load_path_properties(root, Path::new("dangling.png")).expect("dangling");
+    assert_eq!(dangling.kind, PathKind::Symlink);
+    assert_eq!((dangling.width, dangling.height), (None, None));
+    assert!(matches!(
+        load_path_properties(root, Path::new("out.png")),
+        Err(WorkdirError::Outside)
+    ));
+
+    let folder = load_path_properties(root, Path::new("src")).expect("folder");
+    assert_eq!((folder.width, folder.height), (None, None));
+    assert!(folder.text_counts);
+    let images = combine_path_properties(&[png.clone(), jpeg.clone()]).expect("images");
+    assert!(!images.show_text_counts);
+    let mixed = combine_path_properties(&[png.clone(), readme]).expect("mixed text");
+    assert!(mixed.show_text_counts);
+    assert_eq!(png.created, birth_of(root, "dot.png"));
+    assert_eq!(folder.created, birth_of(root, "src"));
+    assert_eq!(jpeg.created, birth_of(root, "Photo.JPEG"));
+
+    let with_birth = sample_props("a.png", Some(20), Some(12), Some(7));
+    let one = combine_path_properties(std::slice::from_ref(&with_birth)).expect("one");
+    assert_eq!((one.created_min, one.created_max), (Some(20), Some(20)));
+    let omitted =
+        combine_path_properties(&[sample_props("note.txt", None, None, None)]).expect("omit");
+    assert_eq!((omitted.created_min, omitted.created_max), (None, None));
+    let span = combine_path_properties(&[with_birth, sample_props("b.png", Some(50), None, None)])
+        .expect("span");
+    assert_eq!((span.created_min, span.created_max), (Some(20), Some(50)));
+    let missing = combine_path_properties(&[
+        sample_props("a.txt", Some(20), None, None),
+        sample_props("b.txt", None, None, None),
+    ])
+    .expect("missing");
+    assert_eq!((missing.created_min, missing.created_max), (None, None));
+    let folder_sheet =
+        combine_path_properties(&[sample_props("src", Some(4), None, None)]).expect("folder");
+    assert_eq!(
+        (folder_sheet.created_min, folder_sheet.created_max),
+        (Some(4), Some(4))
+    );
+}
+
+fn birth_of(root: &Path, name: &str) -> Option<i64> {
+    let meta = fs::symlink_metadata(root.join(name)).expect("meta");
+    meta.created()
+        .ok()
+        .and_then(|created| created.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|elapsed| i64::try_from(elapsed.as_secs()).ok())
+}
+
+fn write_still(dir: &Path, name: &str, width: u32, height: u32, format: image::ImageFormat) {
+    let image = image::RgbImage::from_pixel(width, height, image::Rgb([9, 8, 7]));
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(image)
+        .write_to(&mut std::io::Cursor::new(&mut bytes), format)
+        .expect("encode");
+    fs::write(dir.join(name), bytes).expect(name);
+}
+
+fn sample_props(
+    name: &str,
+    created: Option<i64>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> PathProperties {
+    PathProperties {
+        name: name.to_string(),
+        kind: if name.ends_with('/') || name == "src" {
+            PathKind::Folder
+        } else {
+            PathKind::File
+        },
+        size: 4,
+        child_count: None,
+        location: "/tmp/repo".to_string(),
+        modified: 10,
+        accessed: 11,
+        mode: 0o644,
+        uid: 0,
+        gid: 0,
+        created,
+        width,
+        height,
+        text_counts: name == "src" || name.ends_with(".txt") || name.ends_with(".md"),
+    }
 }
 
 #[test]
@@ -4596,4 +5017,138 @@ fn trashinfo_path_restores_into_the_original_place() {
 fn stream_cut_rejects_nul_as_binary() {
     let err = cut_all(&[b"aa", b"bb", b"c\0d"]).expect_err("nul");
     assert_eq!(err, StreamFail::Binary);
+}
+
+fn guide_row(name: &str, depth: usize, is_dir: bool, expanded: bool) -> VisibleRow {
+    VisibleRow {
+        node: TreeNode {
+            name: name.to_string(),
+            rel: PathBuf::from(name),
+            is_dir,
+            mtime: None,
+        },
+        depth,
+        expanded,
+    }
+}
+
+#[test]
+fn tree_guide_lines_skip_a_collapsed_folder() {
+    let rows = vec![
+        guide_row("src", 0, true, false),
+        guide_row("README.md", 0, false, false),
+    ];
+    let guides = tree_guide_lines(&rows);
+    assert!(guides.iter().all(|guide| guide.verts.is_empty()));
+    assert!(guides.iter().all(|guide| guide.horiz_parent.is_none()));
+}
+
+#[test]
+fn tree_guide_lines_run_to_the_last_visible_child() {
+    let rows = vec![
+        guide_row("src", 0, true, true),
+        guide_row("lib.rs", 1, false, false),
+        guide_row("main.rs", 1, false, false),
+    ];
+    let guides = tree_guide_lines(&rows);
+    assert_eq!(
+        guides[0].verts,
+        vec![TreeGuideSpan {
+            depth: 0,
+            vert: TreeGuideVert::Start,
+        }]
+    );
+    assert_eq!(guides[0].horiz_parent, None);
+    assert_eq!(
+        guides[1].verts,
+        vec![TreeGuideSpan {
+            depth: 0,
+            vert: TreeGuideVert::Through,
+        }]
+    );
+    assert_eq!(guides[1].horiz_parent, Some(0));
+    assert_eq!(
+        guides[2].verts,
+        vec![TreeGuideSpan {
+            depth: 0,
+            vert: TreeGuideVert::End,
+        }]
+    );
+    assert_eq!(guides[2].horiz_parent, Some(0));
+}
+
+#[test]
+fn tree_guide_lines_nest_one_line_per_expanded_folder() {
+    let rows = vec![
+        guide_row("src", 0, true, true),
+        guide_row("app", 1, true, true),
+        guide_row("mod.rs", 2, false, false),
+        guide_row("window.rs", 2, false, false),
+        guide_row("main.rs", 1, false, false),
+    ];
+    let guides = tree_guide_lines(&rows);
+    assert_eq!(
+        guides[1].verts,
+        vec![
+            TreeGuideSpan {
+                depth: 0,
+                vert: TreeGuideVert::Through,
+            },
+            TreeGuideSpan {
+                depth: 1,
+                vert: TreeGuideVert::Start,
+            },
+        ]
+    );
+    assert_eq!(guides[1].horiz_parent, Some(0));
+    assert_eq!(
+        guides[2].verts,
+        vec![
+            TreeGuideSpan {
+                depth: 0,
+                vert: TreeGuideVert::Through,
+            },
+            TreeGuideSpan {
+                depth: 1,
+                vert: TreeGuideVert::Through,
+            },
+        ]
+    );
+    assert_eq!(guides[2].horiz_parent, Some(1));
+    assert_eq!(
+        guides[3].verts,
+        vec![
+            TreeGuideSpan {
+                depth: 0,
+                vert: TreeGuideVert::Through,
+            },
+            TreeGuideSpan {
+                depth: 1,
+                vert: TreeGuideVert::End,
+            },
+        ]
+    );
+    assert_eq!(guides[3].horiz_parent, Some(1));
+    assert_eq!(
+        guides[4].verts,
+        vec![TreeGuideSpan {
+            depth: 0,
+            vert: TreeGuideVert::End,
+        }]
+    );
+    assert_eq!(guides[4].horiz_parent, Some(0));
+}
+
+#[test]
+fn tree_guide_lines_follow_only_the_visible_rows() {
+    let hidden = vec![guide_row("src", 0, true, false)];
+    assert!(tree_guide_lines(&hidden)[0].verts.is_empty());
+    let shown = vec![
+        guide_row("src", 0, true, true),
+        guide_row("main.rs", 1, false, false),
+    ];
+    let guides = tree_guide_lines(&shown);
+    assert_eq!(guides[0].verts[0].vert, TreeGuideVert::Start);
+    assert_eq!(guides[1].verts[0].vert, TreeGuideVert::End);
+    assert_eq!(guides[1].horiz_parent, Some(0));
 }

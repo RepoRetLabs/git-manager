@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-12-19T18:44:56Z",
+  "GeneratedAt": "2026-12-25T15:15:13Z",
   "RepoRoot": ".",
-  "GitCommit": "0a1545bdf2734837cbe84edfa769cba055d596bf",
+  "GitCommit": "366e328cfaf6cfe2bbef15429a378c261618b52c",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2380
+      "DurationMs": 2195
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 126
+      "DurationMs": 17034
     },
     {
       "Name": "cargo-audit",
@@ -66,8 +66,8 @@
       "Language": "Rust",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "exit 0; 9 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 126
+      "Detail": "exit 0; 11 allowed warnings; local advisory database (no fetch)",
+      "DurationMs": 121
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2470
+      "DurationMs": 2345
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 144
+      "DurationMs": 131
     },
     {
       "Name": "elf-gnu-relro",
@@ -103,7 +103,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "BIND_NOW present",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "elf-pie",
@@ -120,8 +120,8 @@
       "Language": "Python",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "no test markers in packaging/staging/usr/bin/git-mgr",
-      "DurationMs": 66
+      "Detail": "no test markers in build/git-mgr",
+      "DurationMs": 90
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening and a release byte scan for test-only and debug-only names when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

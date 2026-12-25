@@ -938,6 +938,7 @@ pub(crate) fn build_changes_pane(
         tree_current: Rc::new(RefCell::new(None)),
         tree_open_click: Rc::new(RefCell::new(None)),
         tree_picks: Rc::new(RefCell::new(Vec::new())),
+        venv_cache: Rc::new(RefCell::new(workdir::VenvCache::default())),
         tucked_dim: Rc::new(RefCell::new(None)),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
         tree_source_paths: Rc::new(RefCell::new(None)),
@@ -1006,6 +1007,7 @@ pub(crate) fn build_changes_pane(
         line_stats: Rc::new(RefCell::new(HashMap::new())),
         line_stat_gen: Rc::new(Cell::new(0)),
         line_stat_poll: Rc::new(RefCell::new(None)),
+        compress: Rc::new(RefCell::new(None)),
     }
 }
 
@@ -1104,7 +1106,20 @@ pub(crate) fn show_tree_context(
         }
         _ => false,
     };
-    let model = tree_menu_model(target, pinned, locked_dir, folder_has_children);
+    let create_only =
+        rel.is_some_and(|path| crate::host::linux::common::ui::compress_job::is_dest(reload, path));
+    let zip_file = rel.is_some_and(|path| !is_dir && crate::worktree::compress::is_zip_name(path));
+    let activate =
+        rel.is_some_and(|path| is_dir && reload.changes.venv_cache.borrow().activates(path));
+    let model = tree_menu_model(
+        target,
+        pinned,
+        locked_dir,
+        folder_has_children,
+        create_only,
+        zip_file,
+        activate,
+    );
     let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();
     let host = tree_menu_host_widget(click);

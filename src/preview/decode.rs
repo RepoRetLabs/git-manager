@@ -1,5 +1,8 @@
 //! Raster header and RGBA decode, and the square SVG icon decode. No GTK texture.
 
+use std::io::{BufReader, Read};
+use std::path::Path;
+
 use super::media::{self, PreviewKind};
 use super::svg_raster;
 
@@ -67,6 +70,51 @@ pub(crate) fn raster_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         return None;
     }
     Some((width, height, rgba.into_raw()))
+}
+
+/// Pixel size of a jpeg, png, bmp, or svg. Pdf and every other kind are `None`.
+/// SVG markup that [`svg_raster::tree_from_bytes`] refuses has no size.
+pub(crate) fn still_pixel_size(rel: &Path, file: std::fs::File) -> Option<(u32, u32)> {
+    match media::preview_kind(rel, None)? {
+        PreviewKind::Raster => raster_pixel_size(file),
+        PreviewKind::Svg => svg_pixel_size(file),
+        PreviewKind::Pdf => None,
+    }
+}
+
+fn raster_pixel_size(file: std::fs::File) -> Option<(u32, u32)> {
+    let reader = image::ImageReader::new(BufReader::new(file))
+        .with_guessed_format()
+        .ok()?;
+    match reader.format()? {
+        image::ImageFormat::Jpeg | image::ImageFormat::Png | image::ImageFormat::Bmp => {}
+        _ => return None,
+    }
+    let (width, height) = reader.into_dimensions().ok()?;
+    if width == 0 || height == 0 {
+        None
+    } else {
+        Some((width, height))
+    }
+}
+
+fn svg_pixel_size(mut file: std::fs::File) -> Option<(u32, u32)> {
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let tree = svg_raster::tree_from_bytes(&bytes)?;
+    let size = tree.size();
+    Some((pixel_edge(size.width())?, pixel_edge(size.height())?))
+}
+
+fn pixel_edge(value: f32) -> Option<u32> {
+    if !value.is_finite() || value <= 0.0 {
+        return None;
+    }
+    let rounded = value.round();
+    if rounded <= 0.0 || rounded > u32::MAX as f32 {
+        return None;
+    }
+    Some(rounded as u32)
 }
 
 /// Rasterize an icon SVG to a square of `edge` pixels. Oversize and external refs are `None`.

@@ -990,7 +990,7 @@ fn tools_maximize_wires_ctrl_shift_brace() {
     let present_body = &WINDOW[present..present + 420];
     assert!(present_body.contains("restore_tools_half_for_file_preview"));
     let change = WINDOW
-        .find("pub(crate) fn show_change_sides")
+        .find("\npub(crate) fn show_change_sides(")
         .expect("show_change_sides");
     let change_body = &WINDOW[change..change + 520];
     assert!(change_body.contains("restore_tools_half_for_file_preview"));
@@ -1575,9 +1575,9 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("hunk-current-inline"));
     assert!(WINDOW.contains("hunk_current_paint_lines"));
     let chrome = WINDOW
-        .find("pub(crate) fn show_change_sides")
+        .find("\npub(crate) fn show_change_sides(")
         .expect("show_change_sides");
-    let github = &WINDOW[chrome..chrome + 1200];
+    let github = &WINDOW[chrome..chrome + 1400];
     assert!(github.contains("present_hunk_toggle"));
     assert!(github.contains("bind_hunk_actions"));
     assert!(github.contains("enter_hunk_mode"));
@@ -1927,10 +1927,12 @@ fn github_tab_stash_is_confirmed() {
         "fill_stashes must run before the unchanged-status return"
     );
     let stack = WINDOW
-        .find("fn show_changes_stack")
+        .find("\nfn show_changes_stack(")
         .expect("show_changes_stack");
-    let stack_body = &WINDOW[stack..stack + 420];
-    assert!(stack_body.contains("status.is_clean() && stash_n == 0"));
+    let stack_body = &WINDOW[stack..stack + 560];
+    assert!(stack_body.contains("github_changes_show_work"));
+    const GRAPH: &str = include_str!("../github/sync_graph.rs");
+    assert!(GRAPH.contains("stash_n > 0 || conflicts || (!clean && commits_allowed)"));
     assert!(stack_body.contains("\"clean\""));
     assert!(stack_body.contains("\"work\""));
     let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
@@ -2441,6 +2443,9 @@ fn files_tree_properties_is_read_only_dialog() {
     assert!(WINDOW.contains("\"Parent Folder\""));
     assert!(WINDOW.contains("\"Modified\""));
     assert!(WINDOW.contains("\"Accessed\""));
+    assert!(WINDOW.contains("\"Width\""));
+    assert!(WINDOW.contains("\"Height\""));
+    assert!(WINDOW.contains("\"Created\""));
     assert!(WINDOW.contains("selectable(false)"));
     assert!(WINDOW.contains("PreferencesPage"));
     assert!(WINDOW.contains("add_suffix"));
@@ -2448,9 +2453,11 @@ fn files_tree_properties_is_read_only_dialog() {
     let show = WINDOW
         .find("pub(crate) fn show_tree_properties")
         .expect("show_tree_properties");
-    let body = &WINDOW[show..show + 6500];
+    let body = &WINDOW[show..show + 8200];
     assert!(body.contains("load_path_properties"));
     assert!(body.contains("combine_path_properties"));
+    assert!(body.contains("created_min"));
+    assert!(body.contains("info.width"));
     assert!(body.contains("PROPERTIES_DIALOG_WIDTH"));
     assert!(body.contains("set_size_request(PROPERTIES_DIALOG_WIDTH, -1)"));
     assert!(WINDOW.contains("PROPERTIES_DIALOG_WIDTH: i32 = 400"));

@@ -617,6 +617,10 @@ mod tests {
             0,
             "Space does not take the open path"
         );
+        // GTK tests share one memory settings backend. Leave the next test signed out.
+        if let Some(settings) = reload.settings.as_ref() {
+            crate::settings::store_github_login(Some(settings), "").expect("clear login");
+        }
     }
 
     fn center_dialog(reload: &super::super::session::HistoryReload) -> adw::Dialog {

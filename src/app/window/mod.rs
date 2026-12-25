@@ -1075,6 +1075,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     );
     wire_reload(&reload, &tools_new_tab);
     reload.preview.bind_edit_in_files(&reload);
+    bind_image_file_commands(&reload);
     unsafe {
         reload.list.set_data("gm-history-rx", history_rx.clone());
     }
@@ -1091,6 +1092,41 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     wire_window(&reload, &window, &menu_button, &header, &restore, files);
 
     window.present();
+}
+
+/// Image right-click: Open and Properties for the file on screen.
+fn bind_image_file_commands(reload: &HistoryReload) {
+    let open = reload.clone();
+    let properties = reload.clone();
+    reload
+        .editor
+        .set_image_file_commands(crate::preview::media_view::ImageFileCommands {
+            open: Rc::new(move || open_shown_image(&open)),
+            properties: Rc::new(move || {
+                let Some(rel) = properties.editor.current_rel() else {
+                    return;
+                };
+                show_one_path_properties(&properties, &rel);
+            }),
+        });
+}
+
+fn open_shown_image(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    if rel.as_os_str().is_empty() {
+        return;
+    }
+    crate::host::linux::common::preview::launch::present_native_open(
+        reload.overlay.upcast_ref(),
+        &repo,
+        &rel,
+        None,
+    );
 }
 
 /// Arm the 20ms history drain while a page is in flight.

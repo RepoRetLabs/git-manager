@@ -1056,6 +1056,482 @@ pub fn preserve_scroll(
     frac * new_span
 }
 
+/// Pixel size of a drag on an image. Not a crop.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MeasuredPixels {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// A point on the measure rectangle. [`MeasureGrip::Body`] moves it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MeasureGrip {
+    NorthWest,
+    North,
+    NorthEast,
+    West,
+    East,
+    SouthWest,
+    South,
+    SouthEast,
+    Body,
+}
+
+/// Hit size of a handle, in view pixels.
+pub const MEASURE_GRIP_PX: f64 = 8.0;
+
+/// Which edge carries a readout. Width uses the horizontal edges. Height uses the vertical edges.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MeasureLabelSide {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// Top-left of each readout, in view pixels. The label center sits on the chosen edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeasureLabels {
+    pub width_side: MeasureLabelSide,
+    pub height_side: MeasureLabelSide,
+    pub width_at: (f64, f64),
+    pub height_at: (f64, f64),
+}
+
+/// Logical pixel size of a texture-space rectangle.
+#[must_use]
+pub fn measure_rect_pixels(rect: (f64, f64, f64, f64), logical_per_tex: f64) -> MeasuredPixels {
+    let factor = if logical_per_tex.is_finite() && logical_per_tex > 0.0 {
+        logical_per_tex
+    } else {
+        1.0
+    };
+    MeasuredPixels {
+        width: (rect.2.abs() * factor).round().max(1.0) as u32,
+        height: (rect.3.abs() * factor).round().max(1.0) as u32,
+    }
+}
+
+/// Map a texture rectangle into the view. `None` when the destination is empty.
+#[must_use]
+pub fn texture_rect_to_view(
+    rect: (f64, f64, f64, f64),
+    origin_x: f64,
+    origin_y: f64,
+    dest_w: f64,
+    dest_h: f64,
+    tex_w: f64,
+    tex_h: f64,
+) -> Option<(f64, f64, f64, f64)> {
+    if dest_w <= 0.0 || dest_h <= 0.0 || tex_w <= 0.0 || tex_h <= 0.0 {
+        return None;
+    }
+    let sx = dest_w / tex_w;
+    let sy = dest_h / tex_h;
+    Some((
+        origin_x + rect.0 * sx,
+        origin_y + rect.1 * sy,
+        rect.2 * sx,
+        rect.3 * sy,
+    ))
+}
+
+/// Map a view point into texture pixels, clamped to the image.
+#[must_use]
+pub fn view_point_to_texture(
+    x: f64,
+    y: f64,
+    origin_x: f64,
+    origin_y: f64,
+    dest_w: f64,
+    dest_h: f64,
+    tex_w: f64,
+    tex_h: f64,
+) -> Option<(f64, f64)> {
+    if dest_w <= 0.0 || dest_h <= 0.0 || tex_w <= 0.0 || tex_h <= 0.0 {
+        return None;
+    }
+    Some((
+        ((x - origin_x) / dest_w * tex_w).clamp(0.0, tex_w),
+        ((y - origin_y) / dest_h * tex_h).clamp(0.0, tex_h),
+    ))
+}
+
+/// Handle under a view point. Corners win, then edges, then the interior.
+#[must_use]
+pub fn measure_grip_at(
+    rect: (f64, f64, f64, f64),
+    x: f64,
+    y: f64,
+    radius: f64,
+) -> Option<MeasureGrip> {
+    let (rx, ry, rw, rh) = rect;
+    if rw <= 0.0 || rh <= 0.0 || !radius.is_finite() || radius < 0.0 {
+        return None;
+    }
+    let corners = [
+        (MeasureGrip::NorthWest, rx, ry),
+        (MeasureGrip::NorthEast, rx + rw, ry),
+        (MeasureGrip::SouthWest, rx, ry + rh),
+        (MeasureGrip::SouthEast, rx + rw, ry + rh),
+    ];
+    if let Some(grip) = nearest_grip(&corners, x, y, radius) {
+        return Some(grip);
+    }
+    let edges = [
+        (MeasureGrip::North, rx + rw * 0.5, ry),
+        (MeasureGrip::South, rx + rw * 0.5, ry + rh),
+        (MeasureGrip::West, rx, ry + rh * 0.5),
+        (MeasureGrip::East, rx + rw, ry + rh * 0.5),
+    ];
+    if let Some(grip) = nearest_grip(&edges, x, y, radius) {
+        return Some(grip);
+    }
+    if x >= rx && x <= rx + rw && y >= ry && y <= ry + rh {
+        Some(MeasureGrip::Body)
+    } else {
+        None
+    }
+}
+
+fn nearest_grip(
+    points: &[(MeasureGrip, f64, f64)],
+    x: f64,
+    y: f64,
+    radius: f64,
+) -> Option<MeasureGrip> {
+    let mut best: Option<(MeasureGrip, f64)> = None;
+    for &(grip, px, py) in points {
+        let distance = (px - x).hypot(py - y);
+        if distance > radius {
+            continue;
+        }
+        if best.is_none_or(|(_, best_distance)| distance < best_distance) {
+            best = Some((grip, distance));
+        }
+    }
+    best.map(|(grip, _)| grip)
+}
+
+/// Move a rectangle and keep it inside the image. The size stays the same.
+#[must_use]
+pub fn measure_translate(
+    origin: (f64, f64, f64, f64),
+    dx: f64,
+    dy: f64,
+    bounds_w: f64,
+    bounds_h: f64,
+) -> (f64, f64, f64, f64) {
+    let (_, _, w, h) = origin;
+    let w = w.clamp(1.0, bounds_w.max(1.0));
+    let h = h.clamp(1.0, bounds_h.max(1.0));
+    let x = (origin.0 + dx).clamp(0.0, (bounds_w - w).max(0.0));
+    let y = (origin.1 + dy).clamp(0.0, (bounds_h - h).max(0.0));
+    (x, y, w, h)
+}
+
+/// Resize from the grip. The opposite edges stay put. The result stays inside the image.
+#[must_use]
+pub fn measure_resize(
+    origin: (f64, f64, f64, f64),
+    grip: MeasureGrip,
+    pointer_x: f64,
+    pointer_y: f64,
+    bounds_w: f64,
+    bounds_h: f64,
+) -> (f64, f64, f64, f64) {
+    let (x, y, w, h) = origin;
+    let mut left = x;
+    let mut top = y;
+    let mut right = x + w;
+    let mut bottom = y + h;
+    let pointer_x = pointer_x.clamp(0.0, bounds_w.max(0.0));
+    let pointer_y = pointer_y.clamp(0.0, bounds_h.max(0.0));
+    match grip {
+        MeasureGrip::North | MeasureGrip::NorthEast | MeasureGrip::NorthWest => top = pointer_y,
+        MeasureGrip::South | MeasureGrip::SouthEast | MeasureGrip::SouthWest => bottom = pointer_y,
+        MeasureGrip::West | MeasureGrip::East | MeasureGrip::Body => {}
+    }
+    match grip {
+        MeasureGrip::West | MeasureGrip::NorthWest | MeasureGrip::SouthWest => left = pointer_x,
+        MeasureGrip::East | MeasureGrip::NorthEast | MeasureGrip::SouthEast => right = pointer_x,
+        MeasureGrip::North | MeasureGrip::South | MeasureGrip::Body => {}
+    }
+    if right < left {
+        std::mem::swap(&mut left, &mut right);
+    }
+    if bottom < top {
+        std::mem::swap(&mut top, &mut bottom);
+    }
+    if right - left < 1.0 {
+        right = (left + 1.0).min(bounds_w.max(1.0));
+        left = (right - 1.0).max(0.0);
+    }
+    if bottom - top < 1.0 {
+        bottom = (top + 1.0).min(bounds_h.max(1.0));
+        top = (bottom - 1.0).max(0.0);
+    }
+    (left, top, right - left, bottom - top)
+}
+
+/// Inset of a readout from the inside of the selection edge, in view pixels.
+pub const MEASURE_LABEL_INSET: f64 = 6.0;
+
+/// Snap a measure rectangle onto whole image pixels. The size stays at least one pixel.
+#[must_use]
+pub fn snap_measure_rect(
+    rect: (f64, f64, f64, f64),
+    bounds_w: f64,
+    bounds_h: f64,
+) -> (f64, f64, f64, f64) {
+    let (x, y, w, h) = rect;
+    let bounds_w = bounds_w.max(1.0);
+    let bounds_h = bounds_h.max(1.0);
+    let w = w.round().clamp(1.0, bounds_w);
+    let h = h.round().clamp(1.0, bounds_h);
+    let x = x.round().clamp(0.0, bounds_w - w);
+    let y = y.round().clamp(0.0, bounds_h - h);
+    (x, y, w, h)
+}
+
+/// Width and height stay inside the selection. A side string is the pixel gap
+/// on that side, and it is absent when the selection touches the image.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MeasureReadout {
+    pub width: String,
+    pub height: String,
+    pub top: Option<String>,
+    pub right: Option<String>,
+    pub bottom: Option<String>,
+    pub left: Option<String>,
+}
+
+/// Pixel gaps between a snapped rectangle and the image edges.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MeasureMargins {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
+/// Gaps around `rect`, in the same pixels as [`measure_rect_pixels`]. A side that
+/// touches the image is `0`.
+#[must_use]
+pub fn measure_margin_pixels(
+    rect: (f64, f64, f64, f64),
+    bounds_w: f64,
+    bounds_h: f64,
+    logical_per_tex: f64,
+) -> MeasureMargins {
+    let factor = if logical_per_tex.is_finite() && logical_per_tex > 0.0 {
+        logical_per_tex
+    } else {
+        1.0
+    };
+    let (x, y, w, h) = rect;
+    MeasureMargins {
+        top: margin_px(y, factor),
+        right: margin_px(bounds_w - (x + w), factor),
+        bottom: margin_px(bounds_h - (y + h), factor),
+        left: margin_px(x, factor),
+    }
+}
+
+fn margin_px(span: f64, factor: f64) -> u32 {
+    if !span.is_finite() || span <= 0.0 {
+        return 0;
+    }
+    let px = (span * factor).round();
+    if !px.is_finite() || px <= 0.0 {
+        0
+    } else {
+        px as u32
+    }
+}
+
+/// Where a gap chip sits. `None` means that side is not drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeasureGapPlaces {
+    pub top: Option<(f64, f64)>,
+    pub right: Option<(f64, f64)>,
+    pub bottom: Option<(f64, f64)>,
+    pub left: Option<(f64, f64)>,
+}
+
+/// Center each gap chip in the margin on that side of the selection.
+/// A side is omitted when its margin is not positive. The chip stays on the image.
+#[must_use]
+pub fn measure_gap_places(
+    image: (f64, f64, f64, f64),
+    selection: (f64, f64, f64, f64),
+    top: Option<(f64, f64)>,
+    right: Option<(f64, f64)>,
+    bottom: Option<(f64, f64)>,
+    left: Option<(f64, f64)>,
+) -> MeasureGapPlaces {
+    let (ix, iy, iw, ih) = image;
+    let (sx, sy, sw, sh) = selection;
+    if iw <= 0.0 || ih <= 0.0 || sw <= 0.0 || sh <= 0.0 {
+        return MeasureGapPlaces {
+            top: None,
+            right: None,
+            bottom: None,
+            left: None,
+        };
+    }
+    let sel_right = sx + sw;
+    let sel_bottom = sy + sh;
+    MeasureGapPlaces {
+        top: top.and_then(|size| {
+            place_chip(
+                (ix, iw, sx, sw, size.0),
+                (iy, ih, iy, sy - iy, size.1),
+                false,
+            )
+        }),
+        bottom: bottom.and_then(|size| {
+            place_chip(
+                (ix, iw, sx, sw, size.0),
+                (iy, ih, sel_bottom, iy + ih - sel_bottom, size.1),
+                false,
+            )
+        }),
+        left: left.and_then(|size| {
+            place_chip(
+                (ix, iw, ix, sx - ix, size.0),
+                (iy, ih, sy, sh, size.1),
+                true,
+            )
+        }),
+        right: right.and_then(|size| {
+            place_chip(
+                (ix, iw, sel_right, ix + iw - sel_right, size.0),
+                (iy, ih, sy, sh, size.1),
+                true,
+            )
+        }),
+    }
+}
+
+/// Each axis is `(image origin, image span, band origin, band span, label)`.
+/// `margin_on_x` names the axis that must have a positive gap.
+fn place_chip(
+    x: (f64, f64, f64, f64, f64),
+    y: (f64, f64, f64, f64, f64),
+    margin_on_x: bool,
+) -> Option<(f64, f64)> {
+    let margin = if margin_on_x { x.3 } else { y.3 };
+    if !margin.is_finite() || margin <= 0.0 {
+        return None;
+    }
+    Some((
+        clamp_on_span(x.2 + (x.3 - x.4) * 0.5, x.0, x.1, x.4),
+        clamp_on_span(y.2 + (y.3 - y.4) * 0.5, y.0, y.1, y.4),
+    ))
+}
+
+fn clamp_on_span(pos: f64, origin: f64, span: f64, label: f64) -> f64 {
+    if !pos.is_finite() || !origin.is_finite() || !span.is_finite() || span <= 0.0 {
+        return origin;
+    }
+    let room = span - label;
+    let far = if room > 0.0 { origin + room } else { origin };
+    pos.clamp(origin, far)
+}
+
+/// Width stays inside under the top edge. Height stays inside beside the left edge.
+/// A label larger than its span starts at the span origin. The painter clips the rest.
+#[must_use]
+pub fn measure_label_places(
+    rect: (f64, f64, f64, f64),
+    width_size: (f64, f64),
+    height_size: (f64, f64),
+) -> MeasureLabels {
+    let (rx, ry, rw, rh) = rect;
+    MeasureLabels {
+        width_side: MeasureLabelSide::Top,
+        height_side: MeasureLabelSide::Left,
+        width_at: (
+            inside_span(rx, rw, width_size.0, true),
+            inside_span(ry, rh, width_size.1, false),
+        ),
+        height_at: (
+            inside_span(rx, rw, height_size.0, false),
+            inside_span(ry, rh, height_size.1, true),
+        ),
+    }
+}
+
+/// `center` uses the middle of the span. Otherwise the label sits `MEASURE_LABEL_INSET` inside the start edge.
+/// The returned origin is always inside the span, even when the label is larger than it.
+fn inside_span(origin: f64, span: f64, label: f64, center: bool) -> f64 {
+    if !span.is_finite() || span <= 0.0 || !label.is_finite() || label < 0.0 {
+        return origin;
+    }
+    let room = span - label;
+    let pos = if center {
+        origin + room * 0.5
+    } else {
+        origin + MEASURE_LABEL_INSET
+    };
+    let far = if room > 0.0 { origin + room } else { origin };
+    pos.clamp(origin, far)
+}
+
+/// Map a viewport drag to image pixels and a texture-space rectangle.
+///
+/// `logical_per_tex` is the raster factor: logical pixels per texture pixel.
+/// A click that does not cross half a texture pixel returns `None`.
+#[must_use]
+pub fn measure_pixel_span(
+    tex_w: f64,
+    tex_h: f64,
+    view_w: f64,
+    view_h: f64,
+    layout: MediaLayout,
+    zoom: f64,
+    pan_x: f64,
+    pan_y: f64,
+    logical_per_tex: f64,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+) -> Option<(MeasuredPixels, (f64, f64, f64, f64))> {
+    if tex_w <= 0.0 || tex_h <= 0.0 {
+        return None;
+    }
+    let factor = if logical_per_tex.is_finite() && logical_per_tex > 0.0 {
+        logical_per_tex
+    } else {
+        1.0
+    };
+    let (origin_x, origin_y, dest_w, dest_h) =
+        image_dest_rect(tex_w, tex_h, view_w, view_h, layout, zoom, pan_x, pan_y);
+    if dest_w <= 0.0 || dest_h <= 0.0 {
+        return None;
+    }
+    let to_tex = |point: f64, origin: f64, dest: f64, tex: f64| {
+        ((point - origin) / dest * tex).clamp(0.0, tex)
+    };
+    let ax = to_tex(x0, origin_x, dest_w, tex_w);
+    let ay = to_tex(y0, origin_y, dest_h, tex_h);
+    let bx = to_tex(x1, origin_x, dest_w, tex_w);
+    let by = to_tex(y1, origin_y, dest_h, tex_h);
+    let span_w = (ax - bx).abs();
+    let span_h = (ay - by).abs();
+    if span_w < 0.5 && span_h < 0.5 {
+        return None;
+    }
+    let width = (span_w * factor).round().max(1.0) as u32;
+    let height = (span_h * factor).round().max(1.0) as u32;
+    Some((
+        MeasuredPixels { width, height },
+        (ax.min(bx), ay.min(by), span_w, span_h),
+    ))
+}
+
 #[must_use]
 pub fn page_label(index: u32, count: u32) -> String {
     if count == 0 {

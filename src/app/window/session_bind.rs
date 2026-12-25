@@ -1875,7 +1875,7 @@ pub(crate) fn wire_window(
                     .drop_offscreen_preview_text(page.as_deref() == Some("preview"));
                 drop_idle_search_hits(&reload);
             }
-            if active && open.is_some() {
+            if active && open.is_some() && !status_window_paused(window.upcast_ref()) {
                 request_live_status(&reload);
             }
         }

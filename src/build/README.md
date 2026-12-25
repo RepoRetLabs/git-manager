@@ -1,7 +1,7 @@
 ---
 title: "src/build/"
-description: Catalog of cargo wrapper, certify, density report, changed-test filter list, uninstalled run, schema tool, and vendored hayro 0.7.1. Post certify byte-scans the release binary and fails when a test-only or debug-only marker is present. The density report always exits 0 and is not a certify gate.
-version: "1.0.13"
+description: Catalog of cargo wrapper, certify, density report, changed-test filter list, quiet git-mgr test report, uninstalled run, schema tool, and vendored hayro 0.7.1. Post certify byte-scans the release binary and fails when a test-only or debug-only marker is present. The density report always exits 0 and is not a certify gate.
+version: "1.0.16"
 status: current
 audience:
   - developers
@@ -11,12 +11,12 @@ related:
   - ../../kit/rules/files.md
   - ../../certification/README.md
   - ../../meson.build
-last_updated: "2026-10-29"
+last_updated: "2026-12-24"
 ---
 
 # src/build/
 
-Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Uninstalled launch: `./src/build/run-dev.sh`. `density.py` reports Rust line budgets and always exits 0. `test_scope.py` lists cargo filters for Rust files that differ from HEAD. Vendored hayro 0.7.1, with the `render_region` patch, lives in `vendor/`.
+Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Uninstalled launch: `./src/build/run-dev.sh`. `density.py` reports Rust line budgets and always exits 0. `test_scope.py` lists cargo filters for Rust files that differ from HEAD. `test_git_mgr.py` runs that suite and prints `n/N`, each failure without its stack backtrace, and a closing summary. Vendored hayro 0.7.1, with the `render_region` patch, lives in `vendor/`.
 
 **Related:** [files.md](../../kit/rules/files.md) · [certification](../../certification/README.md) · [meson.build](../../meson.build)
 
@@ -29,8 +29,10 @@ Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Un
 | `certify_tests.py` | Unit tests: audit argv stays `--no-fetch`; the strip-marker list matches the inventory below |
 | `density.py` | Reports product and test lines for `.rs` files under `src/` that differ from HEAD, or every such file with `--all`; always exits 0 |
 | `density_tests.py` | Unit tests for the inline `#[cfg(test)]` split, an over-soft product file, and a missing `//!` line |
-| `test_scope.py` | Lists one cargo filter per changed `.rs` file under `src/`; `--run` executes only those filters and is not a certify gate |
+| `test_scope.py` | Lists one cargo filter per changed `.rs` file under `src/`; `--run` executes each filter through `test_git_mgr.py` and is not a certify gate |
 | `test_scope_tests.py` | Unit test that `src/worktree/excludes.rs` maps to `worktree::excludes` without git |
+| `test_git_mgr.py` | Runs `cargo test --offline --quiet --bin git-mgr` one test at a time and prints `n/N`, each failure without its stack backtrace, and a closing summary |
+| `test_git_mgr_tests.py` | Unit tests for that counter and for a failure block that omits passing names |
 | `link-dev-icons.sh` | Symlinks `data/icons/Adwaita/` into `build/share/icons/` (`git-manager` and `hicolor`) using the `install_data` rows in `data/meson.build`. Does not copy SVG bytes |
 | `run-dev.sh` | Uninstalled meson compile + launch. Sets `GIT_MGR_DEVEL=1` so the process id is `io.github.gitmanager.GitManager.Devel` and the window title is `Git Manager (dev)`. Settings stay on the installed schema. Runs certify unless `--no-build`; `CARGO_NET_OFFLINE` default true. Calls `link-dev-icons.sh` and puts `build/share` first on `XDG_DATA_DIRS` |
 | `schema_build.rs` | Cargo build script. Copies the GSettings schema and may set `GM_TEST_SCHEMA_DIR` for tests |
@@ -75,6 +77,9 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.16 | `test_git_mgr.py` leaves off the stack backtrace and still counts a test whose status stayed on the output line (2026-12-24) |
+| 1.0.15 | `test_git_mgr.py` prints `n/N` for every finished test, the failure text when it happens, and a closing summary (2026-12-24) |
+| 1.0.14 | `test_git_mgr.py` reports the `git-mgr` suite as a counter and failures (2026-12-24) |
 | 1.0.13 | Cargo build script moved from the repo root to `schema_build.rs` (2026-10-29) |
 | 1.0.12 | `link-dev-icons.sh` also builds the `git-manager` theme layout (2026-10-28) |
 | 1.0.11 | `link-dev-icons.sh` builds the dev hicolor layout. `run-dev.sh` searches `build/share` first (2026-10-25) |

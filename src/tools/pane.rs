@@ -1001,6 +1001,19 @@ pub fn terminal_shell(shell_env: Option<&str>) -> PathBuf {
     }
 }
 
+/// One shell line typed into the interactive shell: `source <name>/bin/activate`.
+#[must_use]
+pub fn terminal_activate_line(folder_name: &str) -> String {
+    format!(
+        "source {}",
+        shell_quote(&format!("{folder_name}/bin/activate"))
+    )
+}
+
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
 /// Spawn a PTY only when a worktree cwd is present.
 #[must_use]
 pub fn terminal_should_spawn(cwd: Option<&Path>) -> bool {

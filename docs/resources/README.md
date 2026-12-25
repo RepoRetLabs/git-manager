@@ -1,7 +1,7 @@
 ---
 title: "docs/resources/"
-description: Curated Debian policy maps and external citations for Git Manager. Guidance only; not L4 product contracts.
-version: "1.0.1"
+description: Curated Debian policy maps, the cargo command sheet, and external citations for Git Manager. Guidance only; not L4 product contracts.
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ./debian-application-policy.md
   - ./debian-os-policy.md
   - ../../SECURITY.md
-last_updated: "2026-09-11"
+last_updated: "2026-12-24"
 ---
 
 # docs/resources/
@@ -33,6 +33,7 @@ Curated resources for AI: in-repo paths and external citations with purpose.
 
 | Path | Purpose |
 |------|---------|
+| [cargo.md](./cargo.md) | Cargo compile, certify, and the `git-mgr` test report |
 | [debian-application-policy.md](./debian-application-policy.md) | Debian application packaging map (not L4 for this product) |
 | [debian-os-policy.md](./debian-os-policy.md) | Debian OS / FHS / archive map (not L4 for this product) |
 | [kit/RULES.md](../../kit/RULES.md) | Maintenance hub / authority map |

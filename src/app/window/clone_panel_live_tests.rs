@@ -178,6 +178,12 @@ fn linked_stale_repo(root: &Path) -> PathBuf {
     dest
 }
 
+fn require_signed_out(settings: Option<&gtk::gio::Settings>) {
+    if settings.is_some() {
+        crate::app::settings::store_github_login(settings, "").expect("signed out");
+    }
+}
+
 fn assert_refresh_fetched_without_checkout(dest: &Path, head: git2::Oid) {
     let repo = git2::Repository::open(dest).expect("repository");
     let tracking = repo
@@ -203,6 +209,7 @@ fn signed_out_linked_management_refresh_fetches() {
         .expect("HEAD")
         .target()
         .expect("head oid");
+    require_signed_out(reload.settings.as_ref());
     assert!(crate::app::settings::load_github_login(reload.settings.as_ref()).is_empty());
     reload.changes.github_account_open.set(true);
     *reload.opened_repo.borrow_mut() = Some(dest.clone());
@@ -231,6 +238,7 @@ fn signed_out_linked_center_selection_fetches() {
         .expect("HEAD")
         .target()
         .expect("head oid");
+    require_signed_out(reload.settings.as_ref());
     assert!(crate::app::settings::load_github_login(reload.settings.as_ref()).is_empty());
     crate::app::settings::store_projects_folder(reload.settings.as_ref(), Some(root.path()))
         .expect("store projects folder");
@@ -255,6 +263,7 @@ fn signed_out_non_linked_refresh_does_not_start_check() {
     let reload = crate::app::window::center_open::test_reload();
     let root = tempfile::tempdir().expect("root");
     let dest = overlap_repo(root.path());
+    require_signed_out(reload.settings.as_ref());
     assert!(crate::app::settings::load_github_login(reload.settings.as_ref()).is_empty());
     reload.changes.github_account_open.set(true);
     *reload.opened_repo.borrow_mut() = Some(dest.clone());
@@ -796,10 +805,10 @@ fn linked_clone_populates_clone_group_card_and_right_panel() {
     );
     assert_eq!(
         pane.panel.primary.label().as_deref(),
-        Some("Update from source"),
-        "source comparison is the default linked action even when signed out"
+        Some("Up to date"),
+        "an even linked clone does not offer an update"
     );
-    assert!(pane.panel.primary.is_sensitive());
+    assert!(!pane.panel.primary.is_sensitive());
 
     *reload.opened_repo.borrow_mut() = Some(dest.clone());
     crate::app::window::github_home::sync_github_about_chrome(&reload, false);

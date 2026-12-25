@@ -793,6 +793,27 @@ fn focus_clicked(target: &gtk::Widget, host: &gtk::Widget) {
     let _ = host.grab_focus();
 }
 
+/// M measures an open image. A text field, the find bar, and Tools keep the key.
+fn measure_key_reaches_image(widget: &gtk::Widget) -> bool {
+    if focus_is_text_input(widget)
+        || focus_is_tools_terminal(widget)
+        || focus_is_tools_widget(widget)
+    {
+        return false;
+    }
+    const TYPING: &[&str] = &[
+        "repo-find",
+        "repo-data-find",
+        "repo-tree-filter",
+        "changes-composer",
+        "history-branch",
+        "picker-dropdown",
+    ];
+    !TYPING
+        .iter()
+        .any(|class| widget_has_css_ancestor(widget, class))
+}
+
 pub(crate) fn sidebar_focus_yields(widget: &gtk::Widget) -> bool {
     let in_dialog = widget.ancestor(adw::Dialog::static_type()).is_some();
     sidebar_capture_yields(in_dialog, focus_is_yielded_text(widget))
@@ -875,6 +896,34 @@ pub(crate) fn handle_sidebar_key(
     }
     if key == gtk::gdk::Key::Escape && reload.editor.find_bar_revealed() {
         reload.editor.hide_find();
+        return glib::Propagation::Stop;
+    }
+    if key == gtk::gdk::Key::Escape
+        && !mods.intersects(
+            gtk::gdk::ModifierType::CONTROL_MASK
+                | gtk::gdk::ModifierType::ALT_MASK
+                | gtk::gdk::ModifierType::SUPER_MASK,
+        )
+    {
+        match reload.editor.image_measure_escape() {
+            editor::MeasureEscape::Cleared => return glib::Propagation::Stop,
+            editor::MeasureEscape::ReleaseFile => {
+                request_leave_editor(reload, PendingLeave::EscapeDeselect);
+                return glib::Propagation::Stop;
+            }
+            editor::MeasureEscape::Pass => {}
+        }
+    }
+    let measure_letter = editor::plain_measure_letter(
+        matches!(key, gtk::gdk::Key::m | gtk::gdk::Key::M),
+        mods.contains(gtk::gdk::ModifierType::CONTROL_MASK),
+        mods.contains(gtk::gdk::ModifierType::ALT_MASK),
+        mods.contains(gtk::gdk::ModifierType::SUPER_MASK),
+    );
+    if measure_letter
+        && focus.as_ref().is_none_or(measure_key_reaches_image)
+        && reload.editor.toggle_image_measure()
+    {
         return glib::Propagation::Stop;
     }
     if key == gtk::gdk::Key::Escape
@@ -1626,10 +1675,14 @@ pub(crate) fn handle_tree_sidebar_key(
             match editor::files_tree_enter(is_dir) {
                 editor::FilesTreeEnter::ToggleDir => select_tree_path(reload, &path, true),
                 editor::FilesTreeEnter::EditFile => {
-                    if !reload.editor.shows(&path) {
+                    if crate::host::linux::common::ui::compress_job::is_dest(reload, &path) {
                         select_tree_path(reload, &path, false);
+                    } else if !reload.editor.shows(&path) {
+                        select_tree_path(reload, &path, false);
+                        let _ = reload.editor.focus_for_edit();
+                    } else {
+                        let _ = reload.editor.focus_for_edit();
                     }
-                    let _ = reload.editor.focus_for_edit();
                 }
             }
         }

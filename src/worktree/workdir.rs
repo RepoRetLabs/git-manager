@@ -10,11 +10,12 @@ use std::ffi::CStr;
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use crate::git::{FileSides, StatusSide};
 
@@ -231,6 +232,8 @@ pub fn tree_menu_target(on_row: bool, is_dir: bool, selected: usize) -> TreeMenu
 pub enum TreeMenuItem {
     NewFile,
     NewFolder,
+    Compress,
+    Extract,
     Copy,
     Paste,
     Rename,
@@ -240,6 +243,10 @@ pub enum TreeMenuItem {
     Properties,
     Expand,
     Collapse,
+    Open,
+    OpenFiles,
+    OpenTerminal,
+    Activate,
 }
 
 fn tree_menu_base(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
@@ -247,27 +254,34 @@ fn tree_menu_base(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
         TreeMenuTarget::File => &[
             TreeMenuItem::NewFile,
             TreeMenuItem::NewFolder,
+            TreeMenuItem::Compress,
             TreeMenuItem::Copy,
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
             TreeMenuItem::PinWorklist,
+            TreeMenuItem::Open,
             TreeMenuItem::Versions,
             TreeMenuItem::Properties,
         ],
         TreeMenuTarget::Folder => &[
             TreeMenuItem::NewFile,
             TreeMenuItem::NewFolder,
+            TreeMenuItem::Compress,
             TreeMenuItem::Copy,
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
+            TreeMenuItem::OpenFiles,
+            TreeMenuItem::OpenTerminal,
             TreeMenuItem::Properties,
         ],
         TreeMenuTarget::Empty => &[
             TreeMenuItem::NewFile,
             TreeMenuItem::NewFolder,
             TreeMenuItem::Paste,
+            TreeMenuItem::OpenFiles,
+            TreeMenuItem::OpenTerminal,
         ],
         TreeMenuTarget::Many => &[
             TreeMenuItem::Copy,
@@ -278,17 +292,52 @@ fn tree_menu_base(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
     }
 }
 
-/// Expand and Collapse sit above Properties, and only on a folder that has children.
+/// Expand and Collapse sit above the open section. Open in Files and Open in
+/// Terminal share that section, immediately above Properties. A file shows
+/// Open and then Versions in that section. Only a folder with children shows
+/// Expand and Collapse.
 #[must_use]
 pub fn tree_menu_items(target: TreeMenuTarget, folder_has_children: bool) -> Vec<TreeMenuItem> {
     let mut items = tree_menu_base(target).to_vec();
     if target == TreeMenuTarget::Folder && folder_has_children {
         let at = items
             .iter()
-            .position(|item| *item == TreeMenuItem::Properties)
+            .position(|item| matches!(item, TreeMenuItem::OpenFiles | TreeMenuItem::OpenTerminal))
+            .or_else(|| {
+                items
+                    .iter()
+                    .position(|item| *item == TreeMenuItem::Properties)
+            })
             .unwrap_or(items.len());
         items.insert(at, TreeMenuItem::Collapse);
         items.insert(at, TreeMenuItem::Expand);
+    }
+    items
+}
+
+/// A `.zip` file uses Extract in the Compress slot. Other targets are unchanged.
+#[must_use]
+pub fn tree_menu_items_for(
+    target: TreeMenuTarget,
+    folder_has_children: bool,
+    zip_file: bool,
+    activate: bool,
+) -> Vec<TreeMenuItem> {
+    let mut items = tree_menu_items(target, folder_has_children);
+    if zip_file {
+        for item in &mut items {
+            if *item == TreeMenuItem::Compress {
+                *item = TreeMenuItem::Extract;
+            }
+        }
+    }
+    if activate {
+        if let Some(at) = items
+            .iter()
+            .position(|item| *item == TreeMenuItem::OpenTerminal)
+        {
+            items.insert(at + 1, TreeMenuItem::Activate);
+        }
     }
     items
 }
@@ -316,6 +365,8 @@ pub fn tree_menu_paste_sensitive(
 pub enum TreeMenuAction {
     CreateFile,
     CreateDir,
+    Compress,
+    Extract,
     Copy,
     Paste,
     Rename,
@@ -325,6 +376,10 @@ pub enum TreeMenuAction {
     Properties,
     Expand,
     Collapse,
+    Open,
+    OpenFiles,
+    OpenTerminal,
+    Activate,
 }
 
 #[must_use]
@@ -332,6 +387,8 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
     match item {
         TreeMenuItem::NewFile => TreeMenuAction::CreateFile,
         TreeMenuItem::NewFolder => TreeMenuAction::CreateDir,
+        TreeMenuItem::Compress => TreeMenuAction::Compress,
+        TreeMenuItem::Extract => TreeMenuAction::Extract,
         TreeMenuItem::Copy => TreeMenuAction::Copy,
         TreeMenuItem::Paste => TreeMenuAction::Paste,
         TreeMenuItem::Rename => TreeMenuAction::Rename,
@@ -341,6 +398,10 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
         TreeMenuItem::Properties => TreeMenuAction::Properties,
         TreeMenuItem::Expand => TreeMenuAction::Expand,
         TreeMenuItem::Collapse => TreeMenuAction::Collapse,
+        TreeMenuItem::Open => TreeMenuAction::Open,
+        TreeMenuItem::OpenFiles => TreeMenuAction::OpenFiles,
+        TreeMenuItem::OpenTerminal => TreeMenuAction::OpenTerminal,
+        TreeMenuItem::Activate => TreeMenuAction::Activate,
     }
 }
 
@@ -350,6 +411,8 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
     match item {
         TreeMenuItem::NewFile => "tree.new-file",
         TreeMenuItem::NewFolder => "tree.new-folder",
+        TreeMenuItem::Compress => "tree.compress",
+        TreeMenuItem::Extract => "tree.extract",
         TreeMenuItem::Copy => "tree.copy",
         TreeMenuItem::Paste => "tree.paste",
         TreeMenuItem::Rename => "tree.rename",
@@ -359,7 +422,119 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
         TreeMenuItem::Properties => "tree.properties",
         TreeMenuItem::Expand => "tree.expand",
         TreeMenuItem::Collapse => "tree.collapse",
+        TreeMenuItem::Open => "tree.open",
+        TreeMenuItem::OpenFiles => "tree.open-files",
+        TreeMenuItem::OpenTerminal => "tree.open-terminal",
+        TreeMenuItem::Activate => "tree.activate",
     }
+}
+
+/// Directory for one new Tools terminal. Empty `rel` is the worktree root.
+///
+/// The path is canonical. A symlink is accepted only when its target is a
+/// directory that stays inside the worktree. A file, a dangling link, and a
+/// link that leaves the worktree are refused.
+pub fn terminal_open_dir(workdir: &Path, rel: &Path) -> Result<PathBuf, WorkdirError> {
+    rel_is_safe(rel)?;
+    let root = canon_dir(workdir)?;
+    let joined = if rel.as_os_str().is_empty() {
+        root.clone()
+    } else {
+        root.join(rel)
+    };
+    let meta = fs::symlink_metadata(&joined).map_err(|_| WorkdirError::NotFound)?;
+    let canon = if meta.file_type().is_symlink() {
+        fs::canonicalize(&joined).map_err(|_| WorkdirError::Outside)?
+    } else if meta.is_dir() {
+        canon_dir(&joined)?
+    } else {
+        return Err(WorkdirError::NotFound);
+    };
+    ensure_under(&root, &canon)?;
+    if !canon.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    Ok(canon)
+}
+
+/// Icon for a directory that contains `pyvenv.cfg`.
+pub const VENV_ICON: &str = "utilities-terminal-symbolic";
+
+/// Menu row under Open in Terminal. The mark shows it belongs to that command.
+pub const ACTIVATE_MENU_LABEL: &str = "└─ /activate";
+
+/// Remembered look at one directory. `activate` is true only when `bin/activate` was a file.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct VenvMark {
+    pub environment: bool,
+    pub activate: bool,
+}
+
+struct VenvMemory {
+    mtime: SystemTime,
+    mark: VenvMark,
+}
+
+/// Session memory of environment folders. Dropped when the repository closes.
+#[derive(Default)]
+pub struct VenvCache {
+    rows: HashMap<PathBuf, VenvMemory>,
+}
+
+#[cfg(test)]
+static VENV_LOOKS: AtomicU64 = AtomicU64::new(0);
+
+impl VenvCache {
+    pub fn clear(&mut self) {
+        self.rows.clear();
+    }
+
+    #[must_use]
+    pub fn activates(&self, rel: &Path) -> bool {
+        self.rows.get(rel).is_some_and(|row| row.mark.activate)
+    }
+
+    #[must_use]
+    pub fn environment(&self, rel: &Path) -> bool {
+        self.rows.get(rel).is_some_and(|row| row.mark.environment)
+    }
+
+    /// One look while `mtime` is new. A matching mtime returns the memory and does not stat.
+    pub fn mark(&mut self, root: &Path, rel: &Path, mtime: SystemTime) -> VenvMark {
+        if let Some(hit) = self.rows.get(rel) {
+            if hit.mtime == mtime {
+                return hit.mark;
+            }
+        }
+        let mark = venv_look(root, rel);
+        self.rows
+            .insert(rel.to_path_buf(), VenvMemory { mtime, mark });
+        mark
+    }
+}
+
+fn venv_look(root: &Path, rel: &Path) -> VenvMark {
+    #[cfg(test)]
+    VENV_LOOKS.fetch_add(1, Ordering::SeqCst);
+    let Ok(abs) = jail_abs(root, rel) else {
+        return VenvMark::default();
+    };
+    let environment = abs.join("pyvenv.cfg").is_file();
+    let activate = environment && abs.join("bin/activate").is_file();
+    VenvMark {
+        environment,
+        activate,
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn reset_venv_looks() {
+    VENV_LOOKS.store(0, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+pub(crate) fn venv_looks() -> u64 {
+    VENV_LOOKS.load(Ordering::SeqCst)
 }
 
 /// Autohide would swallow the next right-click (dismiss only). Reuse instead.
@@ -595,6 +770,8 @@ pub struct TreeNode {
     pub name: String,
     pub rel: PathBuf,
     pub is_dir: bool,
+    /// Directory mtime from the listing stat. `None` for a file.
+    pub mtime: Option<SystemTime>,
 }
 
 /// Visible row after expanding folders.
@@ -603,6 +780,97 @@ pub struct VisibleRow {
     pub node: TreeNode,
     pub depth: usize,
     pub expanded: bool,
+}
+
+/// Vertical piece of one expanded folder's guide at this row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeGuideVert {
+    /// Lower half of the folder row. The line leaves the arrow.
+    Start,
+    /// Full row. A later visible row is still inside this folder.
+    Through,
+    /// Upper half. This row is the last visible descendant.
+    End,
+}
+
+/// One folder's vertical guide where it crosses a row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TreeGuideSpan {
+    pub depth: usize,
+    pub vert: TreeGuideVert,
+}
+
+/// Guide geometry for one visible row. `horiz_parent` is the expanded
+/// folder whose arrow this direct child connects to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TreeGuide {
+    pub verts: Vec<TreeGuideSpan>,
+    pub horiz_parent: Option<usize>,
+}
+
+struct OpenGuide {
+    depth: usize,
+    row: usize,
+    last_child: Option<usize>,
+}
+
+fn close_guide_frame(frame: OpenGuide, guides: &mut [TreeGuide]) {
+    let Some(last) = frame.last_child else {
+        return;
+    };
+    if let Some(span) = guides[last]
+        .verts
+        .iter_mut()
+        .find(|span| span.depth == frame.depth)
+    {
+        span.vert = TreeGuideVert::End;
+    }
+    guides[frame.row].verts.push(TreeGuideSpan {
+        depth: frame.depth,
+        vert: TreeGuideVert::Start,
+    });
+}
+
+/// Guide lines for the rows on screen. A collapsed folder adds none.
+/// A line runs from an expanded folder through its visible descendants
+/// and stops on the last of those rows. A direct child also gets the
+/// horizontal stroke back to that folder.
+#[must_use]
+pub fn tree_guide_lines(rows: &[VisibleRow]) -> Vec<TreeGuide> {
+    let mut guides = vec![
+        TreeGuide {
+            verts: Vec::new(),
+            horiz_parent: None,
+        };
+        rows.len()
+    ];
+    let mut open: Vec<OpenGuide> = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        while open.last().is_some_and(|frame| frame.depth >= row.depth) {
+            close_guide_frame(open.pop().expect("guide frame"), &mut guides);
+        }
+        for frame in &mut open {
+            frame.last_child = Some(index);
+            guides[index].verts.push(TreeGuideSpan {
+                depth: frame.depth,
+                vert: TreeGuideVert::Through,
+            });
+        }
+        if row.depth > 0 && open.iter().any(|frame| frame.depth + 1 == row.depth) {
+            guides[index].horiz_parent = Some(row.depth - 1);
+        }
+        if row.node.is_dir && row.expanded {
+            open.push(OpenGuide {
+                depth: row.depth,
+                row: index,
+                last_child: None,
+            });
+        }
+    }
+    while let Some(frame) = open.pop() {
+        close_guide_frame(frame, &mut guides);
+    }
+    guides
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1290,7 +1558,7 @@ fn skip_name(name: &str) -> bool {
 /// List filter. `.git` stays hidden. `.git-mgr` shows only where
 /// [`super::mgr::allow_files_rel`] allows (`data/` and its children).
 fn skip_listed(parent_rel: &Path, name: &str) -> bool {
-    if name == ".git" {
+    if name == ".git" || super::compress::is_partial_name(name) {
         return true;
     }
     let child_rel = if parent_rel.as_os_str().is_empty() {
@@ -1380,6 +1648,7 @@ pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, Workdi
             name: name.to_string(),
             rel: child_rel,
             is_dir,
+            mtime: is_dir.then(|| meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
         });
     }
     sort_nodes(&mut nodes);
@@ -1648,6 +1917,7 @@ pub(crate) fn rows_for_hits(hits: &[&Path], expanded: &HashSet<PathBuf>) -> Vec<
             name: name.to_string(),
             rel: dir.clone(),
             is_dir: true,
+            mtime: None,
         });
     }
     for hit in hits {
@@ -1659,6 +1929,7 @@ pub(crate) fn rows_for_hits(hits: &[&Path], expanded: &HashSet<PathBuf>) -> Vec<
             name: name.to_string(),
             rel: hit.to_path_buf(),
             is_dir: false,
+            mtime: None,
         });
     }
     for nodes in kids.values_mut() {
@@ -2792,6 +3063,14 @@ pub struct PathProperties {
     pub mode: u32,
     pub uid: u32,
     pub gid: u32,
+    /// Unix seconds of the birth time. Absent when the filesystem has none.
+    pub created: Option<i64>,
+    /// Pixel width for a jpeg, png, bmp, or svg file. Absent for every other path.
+    pub width: Option<u32>,
+    /// Pixel height for a jpeg, png, bmp, or svg file. Absent for every other path.
+    pub height: Option<u32>,
+    /// Lines, characters, and longest line describe this path.
+    pub text_counts: bool,
 }
 
 /// Stat a jailed path. Refuses `.git` and paths outside the worktree.
@@ -2825,6 +3104,13 @@ pub fn load_path_properties(workdir: &Path, rel: &Path) -> Result<PathProperties
     let parent_abs = parent_abs.canonicalize().unwrap_or(parent_abs);
     let home = std::env::var_os("HOME");
     let location = home_relative_path(&parent_abs, home.as_deref().map(Path::new));
+    let (width, height) = if kind == PathKind::File {
+        still_image_pixels(&abs, rel)
+            .map(|(width, height)| (Some(width), Some(height)))
+            .unwrap_or((None, None))
+    } else {
+        (None, None)
+    };
     Ok(PathProperties {
         name,
         kind,
@@ -2836,7 +3122,129 @@ pub fn load_path_properties(workdir: &Path, rel: &Path) -> Result<PathProperties
         mode: meta.mode(),
         uid: meta.uid(),
         gid: meta.gid(),
+        created: birth_unix_seconds(&meta),
+        width,
+        height,
+        text_counts: path_has_text_counts(rel, &abs, kind),
     })
+}
+
+/// A folder and a text file keep the line rows. A still image, PDF, and other
+/// non-text file do not.
+fn path_has_text_counts(rel: &Path, abs: &Path, kind: PathKind) -> bool {
+    if kind == PathKind::Folder {
+        return true;
+    }
+    if kind != PathKind::File {
+        return false;
+    }
+    if crate::preview::media::preview_kind(rel, None).is_some() || extension_is_non_text(rel) {
+        return false;
+    }
+    text_prefix(abs)
+}
+
+fn extension_is_non_text(rel: &Path) -> bool {
+    let Some(ext) = rel.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "gif"
+            | "webp"
+            | "ico"
+            | "tif"
+            | "tiff"
+            | "heic"
+            | "avif"
+            | "mp3"
+            | "wav"
+            | "ogg"
+            | "flac"
+            | "m4a"
+            | "aac"
+            | "opus"
+            | "mp4"
+            | "mkv"
+            | "webm"
+            | "mov"
+            | "avi"
+            | "zip"
+            | "gz"
+            | "tgz"
+            | "bz2"
+            | "xz"
+            | "7z"
+            | "tar"
+            | "rar"
+            | "woff"
+            | "woff2"
+            | "ttf"
+            | "otf"
+            | "wasm"
+            | "so"
+            | "bin"
+            | "exe"
+            | "iso"
+    )
+}
+
+/// Empty and UTF-8 without a NUL count as text. Anything else does not.
+fn text_prefix(abs: &Path) -> bool {
+    let mut file = match fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(abs)
+    {
+        Ok(file) => file,
+        Err(_) => return false,
+    };
+    let mut buf = [0u8; 8192];
+    let n = match file.read(&mut buf) {
+        Ok(n) => n,
+        Err(_) => return false,
+    };
+    if n == 0 {
+        return true;
+    }
+    let sample = &buf[..n];
+    !sample.contains(&0) && std::str::from_utf8(sample).is_ok()
+}
+
+/// Birth time in Unix seconds. `None` when this filesystem has no birth time.
+fn birth_unix_seconds(meta: &fs::Metadata) -> Option<i64> {
+    let created = meta.created().ok()?;
+    let elapsed = created.duration_since(std::time::UNIX_EPOCH).ok()?;
+    i64::try_from(elapsed.as_secs()).ok()
+}
+
+/// Pixel size of a jailed regular file. A symlink is not opened. Audio, video,
+/// and any other kind stay without a size. SVG external refs are not loaded.
+fn still_image_pixels(abs: &Path, rel: &Path) -> Option<(u32, u32)> {
+    match crate::preview::media::preview_kind(rel, None)? {
+        crate::preview::media::PreviewKind::Raster | crate::preview::media::PreviewKind::Svg => {}
+        crate::preview::media::PreviewKind::Pdf => return None,
+    }
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(abs)
+        .ok()?;
+    let len = file.metadata().ok()?.len();
+    if len == 0 || len > crate::preview::media::IMAGE_BYTES_MAX {
+        return None;
+    }
+    crate::preview::decode::still_pixel_size(rel, file)
+}
+
+/// `1 pixel` or `N pixels` for a Properties row.
+#[must_use]
+pub fn format_pixel_extent(pixels: u32) -> String {
+    if pixels == 1 {
+        "1 pixel".to_string()
+    } else {
+        format!("{pixels} pixels")
+    }
 }
 
 /// Absolute path with `$HOME` shown as `~` when it is a prefix.
@@ -4753,6 +5161,11 @@ pub struct CombinedProperties {
     pub mode: Option<u32>,
     pub uid: Option<u32>,
     pub gid: Option<u32>,
+    /// Birth-time span. `None` when any selected path has no birth time.
+    pub created_min: Option<i64>,
+    pub created_max: Option<i64>,
+    /// Line rows stay when any selected path is text or a folder.
+    pub show_text_counts: bool,
 }
 
 #[must_use]
@@ -4775,6 +5188,9 @@ pub fn combine_path_properties(items: &[PathProperties]) -> Option<CombinedPrope
     let mut mode = Some(first.mode);
     let mut uid = Some(first.uid);
     let mut gid = Some(first.gid);
+    let mut created_min = first.created;
+    let mut created_max = first.created;
+    let mut show_text_counts = false;
     let mut location = first.location.clone();
     for item in items {
         match item.kind {
@@ -4801,6 +5217,17 @@ pub fn combine_path_properties(items: &[PathProperties]) -> Option<CombinedPrope
         if gid != Some(item.gid) {
             gid = None;
         }
+        created_min = match (created_min, item.created) {
+            (Some(low), Some(value)) => Some(low.min(value)),
+            _ => None,
+        };
+        created_max = match (created_max, item.created) {
+            (Some(high), Some(value)) => Some(high.max(value)),
+            _ => None,
+        };
+        if item.kind == PathKind::Folder || item.text_counts {
+            show_text_counts = true;
+        }
         if item.location != location {
             location = "Multiple locations".to_string();
         }
@@ -4820,6 +5247,9 @@ pub fn combine_path_properties(items: &[PathProperties]) -> Option<CombinedPrope
         mode,
         uid,
         gid,
+        created_min,
+        created_max,
+        show_text_counts,
     })
 }
 
