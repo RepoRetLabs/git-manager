@@ -193,9 +193,7 @@ pub(crate) fn present_repair_pending(reload: &HistoryReload, message: &str) {
          ignored files, the Git directory, and any separate submodule or unsaved editor work. \
          Review the branch, backup ref, index, clone state and worktree before deciding how \
          to recover. This application cannot yet resolve a repair journal; do not remove it \
-         or use a reset to force recovery. For source-update.json, follow \
-         CLI-GUIDE.md's Manual source-update recovery section, also installed \
-         under /usr/share/doc/git-manager/.",
+         or use a reset to force recovery.",
         safe_display_text(message)
     );
     let view = gtk::TextView::builder()
