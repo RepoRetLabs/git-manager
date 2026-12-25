@@ -1,7 +1,7 @@
 ---
 title: "Debian packaging"
 description: How to build the vendor git-manager and git-manager-nautilus .debs; when Debian Policy applies.
-version: "1.2.18"
+version: "1.2.19"
 status: current
 audience:
   - developers
@@ -50,7 +50,7 @@ From the repo root:
 ./packaging/linux/debian/deb13/build-deb.sh
 ```
 
-The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright`, `changelog.gz` (native package), and `usr/share/lintian/overrides/git-manager`, writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `LIBGIT2_NO_VENDOR` stays set through [src/build/cargo.sh](../../../../src/build/cargo.sh). `src/build/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
+The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright`, `SECURITY.md`, `changelog.gz` (native package), and `usr/share/lintian/overrides/git-manager`, writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `CLI-GUIDE.md` is not installed. `LIBGIT2_NO_VENDOR` stays set through [src/build/cargo.sh](../../../../src/build/cargo.sh). `src/build/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
 
 Writes `packaging/git-manager_0.7.6_amd64.deb` on amd64 and `packaging/git-manager-nautilus_0.7.6_all.deb` (gitignored). Inspect without installing:
 
@@ -68,6 +68,7 @@ Manual Files probe after `dpkg -i` of both packages: [src/nautilus/README.md](..
 
 | Version | Notes |
 |---------|--------|
+| 1.2.19 | The package ships `SECURITY.md` and does not install `CLI-GUIDE.md` (2026-12-25) |
 | 1.2.18 | Deb filename 0.7.6 (2026-12-25) |
 | 1.2.17 | Deb filename 0.7.5 (2026-12-19) |
 | 1.2.16 | Deb filename 0.7.4 (2026-12-19) |
