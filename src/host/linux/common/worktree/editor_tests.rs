@@ -3141,6 +3141,19 @@ fn local_only_rows_skip_uncommitted_marks() {
     ));
     assert!(row_shows_uncommitted_change(true, &status, "src", &local));
     assert!(row_shows_uncommitted_change(true, &status, "notes", &[]));
+    assert!(
+        row_shows_local_guide(false, false, true),
+        "the local file keeps its icon"
+    );
+    assert!(
+        row_shows_local_guide(true, false, true),
+        "a collapsed folder that hides a local file shows the icon"
+    );
+    assert!(
+        !row_shows_local_guide(true, true, true),
+        "opening the folder moves the icon off that row"
+    );
+    assert!(!row_shows_local_guide(true, false, false));
 }
 
 #[test]
@@ -3155,6 +3168,12 @@ fn local_only_mark_is_an_icon() {
     assert!(
         body.contains("files-local-only-icon"),
         "Local only is an icon"
+    );
+    let chrome_at = body.find("tree_row_chrome").expect("chrome");
+    let mark_at = body.find("box_.append(&mark)").expect("local icon");
+    assert!(
+        chrome_at < mark_at,
+        "the local icon sits to the right of the row chrome"
     );
     assert!(
         body.contains("set_tooltip_text(Some(\"Local only\"))"),

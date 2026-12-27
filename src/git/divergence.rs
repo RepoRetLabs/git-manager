@@ -303,6 +303,21 @@ pub(crate) fn verify_backup_history(repo: &Repository, head: Oid) -> Result<(), 
 }
 
 pub(crate) fn validate_backup_objects(repo: &Repository) -> Result<(), git2::Error> {
+    validate_backup_objects_inner(repo, false)
+}
+
+/// Same object-store checks as [`validate_backup_objects`], except a recorded
+/// history depth may keep the shallow boundary that fetch wrote.
+pub(crate) fn validate_backup_objects_allowing_recorded_depth(
+    repo: &Repository,
+) -> Result<(), git2::Error> {
+    validate_backup_objects_inner(repo, true)
+}
+
+fn validate_backup_objects_inner(
+    repo: &Repository,
+    allow_recorded_depth: bool,
+) -> Result<(), git2::Error> {
     let unsupported = |name: &str| {
         git2::Error::from_str(&format!(
             "repair backups cannot be archived safely with {name}"
@@ -313,7 +328,7 @@ pub(crate) fn validate_backup_objects(repo: &Repository) -> Result<(), git2::Err
     {
         return Err(unsupported("external object directories"));
     }
-    if repo.is_shallow() {
+    if repo.is_shallow() && !allow_recorded_depth {
         return Err(unsupported("shallow history"));
     }
     for (path, reason) in [
@@ -322,6 +337,9 @@ pub(crate) fn validate_backup_objects(repo: &Repository) -> Result<(), git2::Err
         ("objects/info/alternates", "object alternates"),
         ("objects/info/http-alternates", "object alternates"),
     ] {
+        if allow_recorded_depth && path == "shallow" {
+            continue;
+        }
         match std::fs::symlink_metadata(repo.path().join(path)) {
             Ok(_) => return Err(unsupported(reason)),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}

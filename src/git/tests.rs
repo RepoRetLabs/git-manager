@@ -479,7 +479,11 @@ fn t22_paged_walk_is_not_first_parent() {
     assert!(!WALK_SRC.contains("simplify_first_parent"));
     let page_fn = walk_fn_src("list_commits_page");
     assert!(!page_fn.contains("first_parent"));
-    assert!(WALK_SRC.contains("git2::Sort::TOPOLOGICAL | git2::Sort::TIME"));
+    assert!(WALK_SRC.contains("git2::Sort::TIME"));
+    assert!(
+        !WALK_SRC.contains("Sort::TOPOLOGICAL"),
+        "a topological revwalk reads every commit before the first page"
+    );
 }
 
 #[test]
@@ -3060,6 +3064,1157 @@ fn file_url_fetch_updates_tracking_ref() {
     assert_eq!(oid, src_oid);
 }
 
+fn plant_history_hole(path: &std::path::Path) {
+    let repo = open_repository(path).expect("hole repo");
+    let head = repo.head().unwrap().peel_to_commit().expect("hole head");
+    let missing = git2::Oid::from_str("4621ebe64ef051547d98be714fb965be321faa42").expect("oid");
+    let body = format!(
+        "tree {}\nparent {missing}\nauthor A <a@example.test> 1000000000 +0000\ncommitter A <a@example.test> 1000000000 +0000\n\nhole\n",
+        head.tree_id()
+    );
+    let oid = repo
+        .odb()
+        .expect("odb")
+        .write(git2::ObjectType::Commit, body.as_bytes())
+        .expect("hole commit");
+    repo.reference("refs/git-manager/hole", oid, true, "hole")
+        .expect("hole ref");
+}
+
+fn revwalk_len(repo: &git2::Repository) -> usize {
+    let Ok(head) = repo.head().and_then(|head| head.peel_to_commit()) else {
+        return 0;
+    };
+    let mut walk = match repo.revwalk() {
+        Ok(walk) => walk,
+        Err(_) => return 0,
+    };
+    if walk.push(head.id()).is_err() {
+        return 0;
+    }
+    walk.set_sorting(git2::Sort::TIME).ok();
+    walk.filter_map(Result::ok).count()
+}
+
+fn first_parent_len(repo: &git2::Repository) -> usize {
+    let Ok(mut commit) = repo.head().and_then(|head| head.peel_to_commit()) else {
+        return 0;
+    };
+    let mut count = 1usize;
+    while let Ok(parent) = commit.parent(0) {
+        commit = parent;
+        count += 1;
+    }
+    count
+}
+
+fn history_source() -> (tempfile::TempDir, git2::Oid) {
+    let src = tempfile::tempdir().expect("src");
+    let repo = init_repo(&src.path().join("src"));
+    let oldest = write_commit(
+        &repo,
+        &FixtureSpec {
+            subject: "oldest",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000,
+            content: "one\n",
+        },
+        None,
+    );
+    let middle = write_commit(
+        &repo,
+        &FixtureSpec {
+            subject: "middle",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_100,
+            content: "two\n",
+        },
+        Some(oldest),
+    );
+    let tip = write_commit(
+        &repo,
+        &FixtureSpec {
+            subject: "tip",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_200,
+            content: "three\n",
+        },
+        Some(middle),
+    );
+    let oldest_commit = repo.find_commit(oldest).expect("oldest");
+    repo.branch("side", &oldest_commit, false).expect("side");
+    let tip_commit = repo.find_commit(tip).expect("tip");
+    repo.tag_lightweight("tip-tag", tip_commit.as_object(), false)
+        .expect("tag");
+    drop(tip_commit);
+    drop(oldest_commit);
+    drop(repo);
+    (src, tip)
+}
+
+#[test]
+fn linked_fetch_depth_counts_the_tip_plus_parents() {
+    assert_eq!(linked_fetch_depth(0).expect("zero"), 1);
+    assert_eq!(linked_fetch_depth(20).expect("twenty"), 21);
+    assert!(linked_fetch_depth(u64::MAX).is_err());
+}
+
+#[test]
+fn shallow_clone_url_is_http_and_git_not_file() {
+    assert!(shallow_clone_url("https://github.com/o/r.git"));
+    assert!(shallow_clone_url("http://github.com/o/r"));
+    assert!(shallow_clone_url("git://127.0.0.1:9/src"));
+    assert!(!shallow_clone_url("file:///tmp/src"));
+    assert!(!shallow_clone_url("ssh://git@github.com/o/r.git"));
+}
+
+struct GitDaemon {
+    child: std::process::Child,
+}
+
+impl Drop for GitDaemon {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn serve_git(root: &Path) -> (u16, GitDaemon) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("port");
+    let port = listener.local_addr().expect("addr").port();
+    drop(listener);
+    let mut child = std::process::Command::new("git")
+        .args([
+            "daemon",
+            "--reuseaddr",
+            &format!("--base-path={}", root.display()),
+            "--export-all",
+            "--listen=127.0.0.1",
+            &format!("--port={port}"),
+            &root.display().to_string(),
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("git daemon");
+    for _ in 0..50 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return (port, GitDaemon { child });
+        }
+        if child.try_wait().ok().flatten().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("git daemon did not listen on {port}");
+}
+
+#[test]
+fn limited_public_clone_keeps_the_requested_parents_only() {
+    let (src, tip) = history_source();
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let parent = tempfile::tempdir().expect("parent");
+    let shallow = parent.path().join("shallow");
+    clone_public_limited(&url, &shallow, 0, None, None).expect("depth 0");
+    let repo = open_repository(&shallow).expect("shallow repo");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(first_parent_len(&repo), 1, "depth 0 has no parent object");
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    drop(repo);
+    let record = crate::worktree::clone_record::CloneRecord {
+        source: crate::github::GithubRepoRef {
+            owner: "acme".into(),
+            name: "app".into(),
+        },
+        about: None,
+        stars: None,
+    };
+    crate::worktree::clone_record::record_limited_clone(&shallow, &record, 0).expect("record");
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("state");
+    assert_eq!(state.depth, Some(0));
+    assert!(!state.pinned);
+    assert_eq!(state.base, Some(tip));
+    assert_eq!(state.snapshot_subject.as_deref(), Some("tip"));
+    assert_eq!(
+        state.snapshot_at.as_deref(),
+        Some("2001-09-09T01:50:00+00:00")
+    );
+
+    let five = parent.path().join("five");
+    clone_public_at_depth(&url, &five, Some(5), None, None).expect("depth 5");
+    let repo = open_repository(&five).expect("depth 5 repo");
+    assert_eq!(
+        first_parent_len(&repo),
+        3,
+        "depth 5 keeps the commits that exist and no other branch"
+    );
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    drop(repo);
+    crate::worktree::clone_record::record_limited_clone(&five, &record, 5).expect("depth 5 record");
+    let state = crate::worktree::clone_record::read_clone_state(&five).expect("depth 5 state");
+    assert_eq!(state.depth, Some(5));
+    assert!(!state.pinned);
+
+    let one = parent.path().join("one-parent");
+    clone_public_limited(&url, &one, 1, None, None).expect("depth 1");
+    let repo = open_repository(&one).expect("depth 1 repo");
+    assert_eq!(
+        first_parent_len(&repo),
+        2,
+        "stored depth 1 keeps one parent"
+    );
+    assert!(repo.find_commit(tip).unwrap().parent(0).is_ok());
+    assert!(repo
+        .find_commit(tip)
+        .unwrap()
+        .parent(0)
+        .unwrap()
+        .parent(0)
+        .is_err());
+
+    let chosen_full = parent.path().join("chosen-full");
+    clone_public_at_depth(&url, &chosen_full, None, None, None).expect("all");
+    let repo = open_repository(&chosen_full).expect("all repo");
+    assert_eq!(first_parent_len(&repo), 3);
+    assert!(repo.find_reference("refs/remotes/origin/side").is_ok());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_ok());
+    drop(repo);
+    crate::worktree::clone_record::record_clone(&chosen_full, &record).expect("full record");
+    let state = crate::worktree::clone_record::read_clone_state(&chosen_full).expect("full state");
+    assert_eq!(state.depth, None);
+    assert!(!state.pinned);
+
+    let full = parent.path().join("full");
+    clone_repository(&url, &full).expect("full");
+    let repo = open_repository(&full).expect("full repo");
+    assert_eq!(first_parent_len(&repo), 3);
+    assert!(repo.find_reference("refs/remotes/origin/side").is_ok());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_ok());
+}
+
+#[test]
+fn snapshot_clone_checks_out_that_commit_and_pins_when_it_is_not_the_tip() {
+    let (src, tip) = history_source();
+    let source = open_repository(&src.path().join("src")).expect("source");
+    let middle = source
+        .find_commit(tip)
+        .expect("tip")
+        .parent_id(0)
+        .expect("middle");
+    let oldest = source
+        .find_commit(middle)
+        .expect("middle")
+        .parent_id(0)
+        .expect("oldest");
+    {
+        let mut config = source.config().expect("source config");
+        config
+            .set_bool("uploadpack.allowReachableSHA1InWant", true)
+            .expect("reachable sha");
+        config
+            .set_bool("uploadpack.allowTipSHA1InWant", true)
+            .expect("tip sha");
+    }
+    drop(source);
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let parent = tempfile::tempdir().expect("parent");
+    let record = sample_record();
+
+    let pinned_dir = parent.path().join("pinned");
+    let landed = clone_public_snapshot(&url, &pinned_dir, &middle.to_string(), Some(0), None, None)
+        .expect("pinned clone");
+    assert!(landed.pinned, "a commit behind the tip is pinned");
+    let repo = open_repository(&pinned_dir).expect("pinned repo");
+    assert_eq!(repo.head().unwrap().target(), Some(middle));
+    assert!(!repo.head_detached().unwrap());
+    assert_eq!(
+        first_parent_len(&repo),
+        1,
+        "depth 0 stores that commit only"
+    );
+    assert!(repo.find_commit(tip).is_err(), "the tip was not downloaded");
+    assert!(
+        repo.find_commit(oldest).is_err(),
+        "the parent was not downloaded"
+    );
+    assert_eq!(
+        std::fs::read_to_string(pinned_dir.join("note.txt")).expect("file"),
+        "two\n"
+    );
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    assert!(repo.path().join("shallow").is_file());
+    let specs: Vec<String> = repo
+        .find_remote("origin")
+        .expect("origin")
+        .fetch_refspecs()
+        .expect("specs")
+        .iter()
+        .filter_map(|spec| spec.map(str::to_string))
+        .collect();
+    assert_eq!(
+        specs,
+        vec!["+refs/heads/main:refs/remotes/origin/main".to_string()]
+    );
+    drop(repo);
+    crate::worktree::clone_record::record_pinned_clone(&pinned_dir, &record, Some(0))
+        .expect("pinned record");
+    let state = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("pinned state");
+    assert!(state.pinned);
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(middle));
+    assert_eq!(state.snapshot_subject.as_deref(), Some("middle"));
+    assert_eq!(
+        state.snapshot_at.as_deref(),
+        Some("2001-09-09T01:48:20+00:00")
+    );
+
+    let tip_dir = parent.path().join("tip");
+    let landed = clone_public_snapshot(&url, &tip_dir, &tip.to_string(), Some(0), None, None)
+        .expect("tip clone");
+    assert!(!landed.pinned, "the tip stays unpinned");
+    let repo = open_repository(&tip_dir).expect("tip repo");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(first_parent_len(&repo), 1);
+    drop(repo);
+    crate::worktree::clone_record::record_limited_clone(&tip_dir, &record, 0).expect("tip record");
+    let state = crate::worktree::clone_record::read_clone_state(&tip_dir).expect("tip state");
+    assert!(!state.pinned);
+    assert_eq!(state.base, Some(tip));
+
+    let full = parent.path().join("full");
+    let landed = clone_public_snapshot(&url, &full, &middle.to_string(), None, None, None)
+        .expect("full pin");
+    assert!(landed.pinned);
+    let repo = open_repository(&full).expect("full repo");
+    assert_eq!(repo.head().unwrap().target(), Some(middle));
+    assert_eq!(first_parent_len(&repo), 2, "full history keeps the parents");
+    assert!(repo.find_commit(tip).is_ok());
+    assert!(repo.find_reference("refs/remotes/origin/side").is_ok());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_ok());
+    assert!(!repo.path().join("shallow").exists());
+    assert_eq!(
+        std::fs::read_to_string(full.join("note.txt")).expect("file"),
+        "two\n"
+    );
+    drop(repo);
+    crate::worktree::clone_record::record_pinned_clone(&full, &record, None).expect("full record");
+    let state = crate::worktree::clone_record::read_clone_state(&full).expect("full state");
+    assert!(state.pinned);
+    assert_eq!(state.depth, None);
+    assert_eq!(state.base, Some(middle));
+    assert_eq!(state.snapshot_subject.as_deref(), Some("middle"));
+}
+
+#[test]
+fn load_earlier_commits_adds_parents_and_keeps_the_snapshot() {
+    let src = tempfile::tempdir().expect("src");
+    let repo = init_repo(&src.path().join("src"));
+    let mut parent = None;
+    let mut oids = Vec::new();
+    for index in 0..8 {
+        let spec = FixtureSpec {
+            subject: CHAIN_SUBJECTS[index],
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000 + (index as i64) * 60,
+            content: CHAIN_FILES[index],
+        };
+        parent = Some(write_commit(&repo, &spec, parent));
+        oids.push(parent.expect("oid"));
+    }
+    let oldest = repo.find_commit(oids[0]).expect("oldest");
+    repo.branch("side", &oldest, false).expect("side");
+    let tip_commit = repo.find_commit(*oids.last().expect("tip")).expect("tip");
+    repo.tag_lightweight("tip-tag", tip_commit.as_object(), false)
+        .expect("tag");
+    drop(tip_commit);
+    drop(oldest);
+    {
+        let mut config = repo.config().expect("source config");
+        config
+            .set_bool("uploadpack.allowReachableSHA1InWant", true)
+            .expect("reachable sha");
+        config
+            .set_bool("uploadpack.allowTipSHA1InWant", true)
+            .expect("tip sha");
+    }
+    drop(repo);
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let parent_dir = tempfile::tempdir().expect("parent");
+    let record = sample_record();
+    let tip = *oids.last().expect("tip");
+    let pinned_at = oids[3];
+
+    let shallow = parent_dir.path().join("shallow");
+    clone_public_limited(&url, &shallow, 0, None, None).expect("depth 0");
+    crate::worktree::clone_record::record_limited_clone(&shallow, &record, 0).expect("record");
+    load_earlier_commits(&shallow, Some(5)).expect("raise to 5");
+    let repo = open_repository(&shallow).expect("depth 5");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(
+        first_parent_len(&repo),
+        6,
+        "depth 5 keeps the tip and five parents"
+    );
+    assert!(repo.is_shallow());
+    assert!(
+        repo.find_commit(oids[0]).is_err(),
+        "the root stays outside depth 5"
+    );
+    assert_eq!(
+        std::fs::read_to_string(shallow.join("note.txt")).expect("file"),
+        CHAIN_FILES[7]
+    );
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    assert_eq!(
+        repo.refname_to_id("refs/remotes/origin/main")
+            .expect("origin"),
+        tip
+    );
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("state");
+    assert_eq!(state.depth, Some(5));
+    assert!(!state.pinned);
+    assert_eq!(state.base, Some(tip));
+    assert_eq!(state.snapshot_subject.as_deref(), Some(CHAIN_SUBJECTS[7]));
+
+    load_earlier_commits(&shallow, None).expect("all");
+    let repo = open_repository(&shallow).expect("all");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(
+        first_parent_len(&repo),
+        8,
+        "All keeps the snapshot ancestry"
+    );
+    assert!(!repo.is_shallow());
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    assert_eq!(
+        std::fs::read_to_string(shallow.join("note.txt")).expect("file"),
+        CHAIN_FILES[7]
+    );
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("all state");
+    assert_eq!(state.depth, None);
+    assert!(!state.pinned);
+    assert_eq!(state.base, Some(tip));
+
+    let pinned_dir = parent_dir.path().join("pinned");
+    let landed = clone_public_snapshot(
+        &url,
+        &pinned_dir,
+        &pinned_at.to_string(),
+        Some(0),
+        None,
+        None,
+    )
+    .expect("pin");
+    assert!(landed.pinned);
+    crate::worktree::clone_record::record_pinned_clone(&pinned_dir, &record, Some(0))
+        .expect("pin record");
+    let before = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("before");
+    load_earlier_commits(&pinned_dir, Some(5)).expect("raise pin");
+    let repo = open_repository(&pinned_dir).expect("pinned repo");
+    assert_eq!(repo.head().unwrap().target(), Some(pinned_at));
+    assert_eq!(first_parent_len(&repo), 4, "the pin's parents, not the tip");
+    assert!(repo.find_commit(tip).is_err(), "the newer tip stays out");
+    assert_eq!(
+        std::fs::read_to_string(pinned_dir.join("note.txt")).expect("file"),
+        CHAIN_FILES[3]
+    );
+    assert_eq!(
+        repo.refname_to_id("refs/remotes/origin/main")
+            .expect("origin"),
+        pinned_at
+    );
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("pin state");
+    assert!(state.pinned);
+    assert_eq!(state.depth, Some(5));
+    assert_eq!(state.base, Some(pinned_at));
+    assert_eq!(state.snapshot_subject, before.snapshot_subject);
+    assert_eq!(state.snapshot_at, before.snapshot_at);
+
+    let err = load_earlier_commits(&shallow, Some(5)).expect_err("already full");
+    assert_eq!(err.message(), "this clone already has its full history");
+
+    let refused = parent_dir.path().join("file");
+    clone_public_limited(&url, &refused, 0, None, None).expect("file clone");
+    crate::worktree::clone_record::record_limited_clone(&refused, &record, 0).expect("file record");
+    {
+        let repo = open_repository(&refused).expect("file repo");
+        repo.remote_set_url("origin", "file:///tmp/not-shallow")
+            .expect("url");
+    }
+    let err = load_earlier_commits(&refused, Some(5)).expect_err("file url");
+    assert_eq!(
+        err.message(),
+        "this remote cannot fetch at the stored depth"
+    );
+    let state = crate::worktree::clone_record::read_clone_state(&refused).expect("unchanged");
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(
+        std::fs::read_to_string(refused.join("note.txt")).expect("file"),
+        CHAIN_FILES[7]
+    );
+}
+
+#[test]
+fn apply_history_depth_fetches_a_raise_and_hides_a_lower_limit() {
+    let src = tempfile::tempdir().expect("src");
+    let repo = init_repo(&src.path().join("src"));
+    let mut parent = None;
+    let mut oids = Vec::new();
+    for index in 0..8 {
+        let spec = FixtureSpec {
+            subject: CHAIN_SUBJECTS[index],
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000 + (index as i64) * 60,
+            content: CHAIN_FILES[index],
+        };
+        parent = Some(write_commit(&repo, &spec, parent));
+        oids.push(parent.expect("oid"));
+    }
+    let oldest = repo.find_commit(oids[0]).expect("oldest");
+    repo.branch("side", &oldest, false).expect("side");
+    let tip_commit = repo.find_commit(*oids.last().expect("tip")).expect("tip");
+    repo.tag_lightweight("tip-tag", tip_commit.as_object(), false)
+        .expect("tag");
+    drop(tip_commit);
+    drop(oldest);
+    {
+        let mut config = repo.config().expect("source config");
+        config
+            .set_bool("uploadpack.allowReachableSHA1InWant", true)
+            .expect("reachable sha");
+        config
+            .set_bool("uploadpack.allowTipSHA1InWant", true)
+            .expect("tip sha");
+    }
+    drop(repo);
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let parent_dir = tempfile::tempdir().expect("parent");
+    let record = sample_record();
+    let tip = *oids.last().expect("tip");
+    let pinned_at = oids[3];
+
+    let shallow = parent_dir.path().join("shallow");
+    clone_public_limited(&url, &shallow, 0, None, None).expect("depth 0");
+    crate::worktree::clone_record::record_limited_clone(&shallow, &record, 0).expect("record");
+    plant_history_hole(&shallow);
+    apply_history_depth(&shallow, Some(5)).expect("raise to 5");
+    let repo = open_repository(&shallow).expect("depth 5");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(first_parent_len(&repo), 6);
+    assert!(repo.is_shallow());
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    drop(repo);
+    {
+        let repo = open_repository(&shallow).expect("file repo");
+        repo.remote_set_url("origin", "file:///tmp/not-shallow")
+            .expect("file url");
+    }
+    apply_history_depth(&shallow, Some(0)).expect("lower without a fetch");
+    apply_history_depth(&shallow, Some(5)).expect("raise from commits already stored");
+    let repo = open_repository(&shallow).expect("stored raise");
+    assert_eq!(
+        first_parent_len(&repo),
+        6,
+        "stored parents satisfy the step"
+    );
+    drop(repo);
+    apply_history_depth(&shallow, Some(0)).expect("lower after the stored raise");
+    let repo = open_repository(&shallow).expect("lowered");
+    assert_eq!(revwalk_len(&repo), 1, "depth 0 keeps the snapshot");
+    assert!(repo.is_shallow());
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(
+        std::fs::read_to_string(shallow.join("note.txt")).expect("file"),
+        CHAIN_FILES[7]
+    );
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("lowered state");
+    assert_eq!(state.depth, Some(0));
+    assert!(!state.pinned);
+    assert_eq!(state.base, Some(tip));
+    {
+        let repo = open_repository(&shallow).expect("restore url");
+        repo.remote_set_url("origin", &url).expect("git url");
+        repo.find_reference("refs/git-manager/hole")
+            .expect("hole")
+            .delete()
+            .expect("drop hole");
+    }
+    apply_history_depth(&shallow, None).expect("all");
+    let repo = open_repository(&shallow).expect("all");
+    assert_eq!(revwalk_len(&repo), 8);
+    assert!(!repo.is_shallow());
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    drop(repo);
+    apply_history_depth(&shallow, Some(0)).expect("limit a full history");
+    let repo = open_repository(&shallow).expect("limited full");
+    assert_eq!(
+        revwalk_len(&repo),
+        1,
+        "a full history can return to the snapshot"
+    );
+    assert!(repo.is_shallow());
+    assert_eq!(
+        std::fs::read_to_string(shallow.join("note.txt")).expect("file"),
+        CHAIN_FILES[7]
+    );
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("limited");
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(tip));
+    assert!(!state.pinned);
+
+    let pinned_dir = parent_dir.path().join("pinned");
+    let landed = clone_public_snapshot(
+        &url,
+        &pinned_dir,
+        &pinned_at.to_string(),
+        Some(0),
+        None,
+        None,
+    )
+    .expect("pin");
+    assert!(landed.pinned);
+    crate::worktree::clone_record::record_pinned_clone(&pinned_dir, &record, Some(0))
+        .expect("pin record");
+    let before = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("before");
+    apply_history_depth(&pinned_dir, Some(5)).expect("raise pin");
+    apply_history_depth(&pinned_dir, Some(0)).expect("lower pin");
+    let repo = open_repository(&pinned_dir).expect("pinned repo");
+    assert_eq!(repo.head().unwrap().target(), Some(pinned_at));
+    assert_eq!(
+        revwalk_len(&repo),
+        1,
+        "a pin lowered to 0 keeps that snapshot"
+    );
+    assert!(repo.is_shallow());
+    assert!(repo.find_commit(tip).is_err());
+    assert_eq!(
+        std::fs::read_to_string(pinned_dir.join("note.txt")).expect("file"),
+        CHAIN_FILES[3]
+    );
+    assert_eq!(
+        repo.refname_to_id("refs/remotes/origin/main")
+            .expect("origin"),
+        pinned_at
+    );
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("pin state");
+    assert!(state.pinned);
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(pinned_at));
+    assert_eq!(state.snapshot_subject, before.snapshot_subject);
+    assert_eq!(state.snapshot_at, before.snapshot_at);
+
+    crate::worktree::clone_record::detach_clone_source(&shallow).expect("detach");
+    let err = apply_history_depth(&shallow, Some(5)).expect_err("detached");
+    assert_eq!(err.message(), "not a linked clone");
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("still limited");
+    assert!(!state.linked);
+    assert_eq!(state.depth, Some(0));
+    crate::worktree::clone_record::restore_clone_source(&shallow).expect("restore");
+    let state = crate::worktree::clone_record::read_clone_state(&shallow).expect("restored");
+    assert!(state.linked);
+    assert_eq!(state.depth, Some(0));
+    assert!(!state.pinned);
+    assert_eq!(state.base, Some(tip));
+}
+
+#[test]
+fn move_linked_snapshot_pins_an_older_commit_and_leaves_the_tip_free() {
+    let src = tempfile::tempdir().expect("src");
+    let repo = init_repo(&src.path().join("src"));
+    let mut parent = None;
+    let mut oids = Vec::new();
+    for index in 0..8 {
+        let spec = FixtureSpec {
+            subject: CHAIN_SUBJECTS[index],
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000 + (index as i64) * 60,
+            content: CHAIN_FILES[index],
+        };
+        parent = Some(write_commit(&repo, &spec, parent));
+        oids.push(parent.expect("oid"));
+    }
+    {
+        let mut config = repo.config().expect("source config");
+        config
+            .set_bool("uploadpack.allowReachableSHA1InWant", true)
+            .expect("reachable sha");
+        config
+            .set_bool("uploadpack.allowTipSHA1InWant", true)
+            .expect("tip sha");
+    }
+    drop(repo);
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let parent_dir = tempfile::tempdir().expect("parent");
+    let record = sample_record();
+    let tip = *oids.last().expect("tip");
+    let older = oids[3];
+
+    let work = parent_dir.path().join("work");
+    clone_public_limited(&url, &work, 0, None, None).expect("depth 0");
+    crate::worktree::clone_record::record_limited_clone(&work, &record, 0).expect("record");
+    std::fs::write(work.join("local.txt"), "keep\n").expect("local");
+    move_linked_snapshot(&work, &older.to_string()).expect("older");
+    let repo = open_repository(&work).expect("older repo");
+    assert_eq!(repo.head().unwrap().target(), Some(older));
+    assert_eq!(revwalk_len(&repo), 1, "depth 0 keeps the chosen snapshot");
+    assert_eq!(
+        repo.refname_to_id("refs/remotes/origin/main")
+            .expect("origin"),
+        tip,
+        "the tracking tip stays the real tip"
+    );
+    assert_eq!(
+        repo.refname_to_id("refs/git-manager/snapshot")
+            .expect("side"),
+        older
+    );
+    drop(repo);
+    assert_eq!(
+        std::fs::read_to_string(work.join("note.txt")).expect("note"),
+        CHAIN_FILES[3]
+    );
+    assert_eq!(
+        std::fs::read_to_string(work.join("local.txt")).expect("local"),
+        "keep\n"
+    );
+    let state = crate::worktree::clone_record::read_clone_state(&work).expect("pinned");
+    assert!(state.pinned);
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(older));
+    assert_eq!(state.snapshot_subject.as_deref(), Some(CHAIN_SUBJECTS[3]));
+
+    follow_linked_source(&work).expect("current source");
+    let repo = open_repository(&work).expect("tip repo");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(
+        repo.refname_to_id("refs/remotes/origin/main")
+            .expect("origin"),
+        tip
+    );
+    drop(repo);
+    assert_eq!(
+        std::fs::read_to_string(work.join("note.txt")).expect("tip file"),
+        CHAIN_FILES[7]
+    );
+    assert_eq!(
+        std::fs::read_to_string(work.join("local.txt")).expect("local stays"),
+        "keep\n"
+    );
+    let state = crate::worktree::clone_record::read_clone_state(&work).expect("free");
+    assert!(!state.pinned);
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(tip));
+
+    std::fs::write(work.join("note.txt"), "dirty\n").expect("dirty");
+    let err = move_linked_snapshot(&work, &older.to_string()).expect_err("dirty");
+    assert_eq!(
+        err.message(),
+        "Commit or discard changes before choosing a snapshot."
+    );
+    assert_eq!(
+        std::fs::read_to_string(work.join("note.txt")).expect("unchanged"),
+        "dirty\n"
+    );
+    let repo = open_repository(&work).expect("still tip");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    drop(repo);
+
+    let blocked = parent_dir.path().join("file");
+    clone_public_limited(&url, &blocked, 0, None, None).expect("file clone");
+    crate::worktree::clone_record::record_limited_clone(&blocked, &record, 0).expect("file record");
+    {
+        let repo = open_repository(&blocked).expect("file repo");
+        repo.remote_set_url("origin", "file:///tmp/not-shallow")
+            .expect("url");
+    }
+    let err = move_linked_snapshot(&blocked, &older.to_string()).expect_err("file url");
+    assert_eq!(
+        err.message(),
+        "this remote cannot fetch at the stored depth"
+    );
+    let repo = open_repository(&blocked).expect("file head");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    drop(repo);
+    assert_eq!(
+        std::fs::read_to_string(blocked.join("note.txt")).expect("file"),
+        CHAIN_FILES[7]
+    );
+
+    let detached = parent_dir.path().join("detached");
+    clone_public_limited(&url, &detached, 0, None, None).expect("detach clone");
+    crate::worktree::clone_record::record_limited_clone(&detached, &record, 0)
+        .expect("detach record");
+    crate::worktree::clone_record::detach_clone_source(&detached).expect("detach");
+    let err = move_linked_snapshot(&detached, &older.to_string()).expect_err("detached");
+    assert_eq!(err.message(), "not a linked clone");
+
+    let pinned_dir = parent_dir.path().join("pinned");
+    clone_public_snapshot(&url, &pinned_dir, &older.to_string(), Some(0), None, None)
+        .expect("pin clone");
+    crate::worktree::clone_record::record_pinned_clone(&pinned_dir, &record, Some(0))
+        .expect("pin record");
+    move_linked_snapshot(&pinned_dir, &older.to_string()).expect("same snapshot");
+    let state = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("still pinned");
+    assert!(state.pinned);
+    assert_eq!(state.base, Some(older));
+    assert_eq!(state.depth, Some(0));
+    move_linked_snapshot(&pinned_dir, &tip.to_string()).expect("leave the pin");
+    let repo = open_repository(&pinned_dir).expect("left");
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(
+        repo.refname_to_id("refs/remotes/origin/main")
+            .expect("origin"),
+        older,
+        "a pinned clone's tracking ref stays until Update from source"
+    );
+    drop(repo);
+    assert_eq!(
+        std::fs::read_to_string(pinned_dir.join("note.txt")).expect("tip file"),
+        CHAIN_FILES[7]
+    );
+    let state = crate::worktree::clone_record::read_clone_state(&pinned_dir).expect("unpinned");
+    assert!(!state.pinned);
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(tip));
+}
+
+const CHAIN_SUBJECTS: [&str; 8] = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
+const CHAIN_FILES: [&str; 8] = [
+    "c0\n", "c1\n", "c2\n", "c3\n", "c4\n", "c5\n", "c6\n", "c7\n",
+];
+
+fn sample_record() -> crate::worktree::clone_record::CloneRecord {
+    crate::worktree::clone_record::CloneRecord {
+        source: crate::github::GithubRepoRef {
+            owner: "acme".into(),
+            name: "app".into(),
+        },
+        about: None,
+        stars: None,
+    }
+}
+
+struct TipLookup(git2::Oid);
+
+impl crate::github::AnonymousLookup for TipLookup {
+    fn get_anonymous(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        let body = if url.ends_with("/git/ref/heads/main") {
+            serde_json::json!({
+                "ref": "refs/heads/main",
+                "object": { "type": "commit", "sha": self.0.to_string() }
+            })
+        } else {
+            serde_json::json!({ "description": "New", "stargazers_count": 2 })
+        };
+        Ok(crate::github::AnonResponse {
+            status: 200,
+            rate_limit_remaining: Some(10),
+            body: body.to_string(),
+        })
+    }
+
+    fn get_anonymous_no_redirect(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        self.get_anonymous(url)
+    }
+}
+
+#[test]
+fn depth_zero_update_fetches_the_new_tip_and_not_its_parent() {
+    let src_root = tempfile::tempdir().expect("src");
+    let src_dir = src_root.path().join("src");
+    let repo = init_repo(&src_dir);
+    let oldest = write_commit(
+        &repo,
+        &FixtureSpec {
+            subject: "oldest",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000,
+            content: "one\n",
+        },
+        None,
+    );
+    drop(repo);
+    let (port, _daemon) = serve_git(src_root.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("clone");
+    clone_public_limited(&url, &dest, 0, None, None).expect("clone");
+    crate::worktree::clone_record::record_limited_clone(&dest, &sample_record(), 0)
+        .expect("record");
+    let mut state = crate::worktree::clone_record::read_clone_state(&dest).expect("state");
+    state.pinned = true;
+    crate::worktree::clone_record::write_private_state(&dest, &state).expect("pin");
+
+    let repo = open_repository(&src_dir).expect("source");
+    let middle = write_commit(
+        &repo,
+        &FixtureSpec {
+            subject: "middle",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_100,
+            content: "two\n",
+        },
+        Some(oldest),
+    );
+    let tip = write_commit(
+        &repo,
+        &FixtureSpec {
+            subject: "tip",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_200,
+            content: "three\n",
+        },
+        Some(middle),
+    );
+    let oldest_commit = repo.find_commit(oldest).expect("oldest");
+    repo.branch("side", &oldest_commit, false).expect("side");
+    let tip_commit = repo.find_commit(tip).expect("tip");
+    repo.tag_lightweight("tip-tag", tip_commit.as_object(), false)
+        .expect("tag");
+    drop(tip_commit);
+    drop(oldest_commit);
+    drop(repo);
+
+    fetch_for_pull(&dest, "origin", None).expect("depth 0 fetch");
+    {
+        let clone = open_repository(&dest).expect("after fetch");
+        assert!(clone.find_commit(tip).is_ok(), "the new tip is stored");
+        assert!(
+            clone.find_commit(middle).is_err(),
+            "the unstored parent is not fetched"
+        );
+        assert!(clone.find_reference("refs/remotes/origin/side").is_err());
+        assert!(clone.find_reference("refs/tags/tip-tag").is_err());
+        assert_eq!(
+            std::fs::read(dest.join("note.txt")).expect("file"),
+            b"one\n"
+        );
+    }
+    let clone = open_repository(&dest).expect("rewrite");
+    clone
+        .remote_set_url("origin", "https://github.com/acme/app.git")
+        .expect("saved source url");
+    let observation = FetchObservation::for_test(&clone, "origin", tip);
+    drop(clone);
+    let lookup = TipLookup(tip);
+    let plan = crate::git::source_update::preview_source_update(&dest, &observation)
+        .expect("preview")
+        .expect("plan");
+    assert_eq!(plan.target, tip);
+    crate::git::apply_source_update(&plan, &lookup).expect("apply");
+    let clone = open_repository(&dest).expect("clone");
+    assert!(clone.find_commit(tip).is_ok(), "the new tip is stored");
+    assert!(
+        clone.find_commit(middle).is_err(),
+        "the unstored parent is not fetched"
+    );
+    assert!(clone.find_reference("refs/remotes/origin/side").is_err());
+    assert!(clone.find_reference("refs/tags/tip-tag").is_err());
+    assert_eq!(
+        std::fs::read(dest.join("note.txt")).expect("file"),
+        b"three\n"
+    );
+    let state = crate::worktree::clone_record::read_clone_state(&dest).expect("after");
+    assert_eq!(state.depth, Some(0));
+    assert!(!state.pinned, "confirm clears the pin");
+    assert_eq!(state.base, Some(tip));
+    assert_eq!(state.snapshot_subject.as_deref(), Some("tip"));
+}
+
+#[test]
+fn missing_depth_still_fetches_the_parent() {
+    let src = tempfile::tempdir().expect("src");
+    let src_repo = init_repo(src.path());
+    let oldest = write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "oldest",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000,
+            content: "one\n",
+        },
+        None,
+    );
+    drop(src_repo);
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("clone");
+    clone_repository(&file_url(src.path()), &dest).expect("full clone");
+    crate::worktree::clone_record::record_clone(&dest, &sample_record()).expect("record");
+    let src_repo = open_repository(src.path()).expect("source");
+    let tip = write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "tip",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_100,
+            content: "two\n",
+        },
+        Some(oldest),
+    );
+    drop(src_repo);
+    fetch_for_pull(&dest, "origin", None).expect("full fetch");
+    let clone = open_repository(&dest).expect("clone");
+    assert!(clone.find_commit(tip).is_ok());
+    assert!(
+        clone.find_commit(oldest).is_ok(),
+        "a missing depth still stores the parent"
+    );
+    let state = crate::worktree::clone_record::read_clone_state(&dest).expect("state");
+    assert_eq!(state.depth, None);
+}
+
+#[test]
+fn stored_depth_on_a_file_remote_does_not_fetch() {
+    let src = tempfile::tempdir().expect("src");
+    let src_repo = init_repo(src.path());
+    write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "oldest",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000,
+            content: "one\n",
+        },
+        None,
+    );
+    drop(src_repo);
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("clone");
+    clone_repository(&file_url(src.path()), &dest).expect("clone");
+    crate::worktree::clone_record::record_limited_clone(&dest, &sample_record(), 0).expect("depth");
+    let err = fetch_for_pull(&dest, "origin", None).expect_err("file remote");
+    assert!(
+        err.message().contains("cannot fetch at the stored depth"),
+        "{err}"
+    );
+}
+
+#[test]
+fn pinned_check_reports_no_behind_count() {
+    let src = tempfile::tempdir().expect("src");
+    let src_repo = init_repo(src.path());
+    let oldest = write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "oldest",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000,
+            content: "one\n",
+        },
+        None,
+    );
+    drop(src_repo);
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("clone");
+    clone_repository(&file_url(src.path()), &dest).expect("clone");
+    crate::worktree::clone_record::record_limited_clone(&dest, &sample_record(), 0).expect("depth");
+    let mut state = crate::worktree::clone_record::read_clone_state(&dest).expect("state");
+    state.pinned = true;
+    crate::worktree::clone_record::write_private_state(&dest, &state).expect("pin");
+    let src_repo = open_repository(src.path()).expect("source");
+    let tip = write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "tip",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_100,
+            content: "two\n",
+        },
+        Some(oldest),
+    );
+    drop(src_repo);
+    let facts = catalog_sync_facts_for_path(&dest, None).expect("check");
+    assert_eq!(facts.behind, 0);
+    assert!(facts.counts_known);
+    assert_eq!(facts.need, CatalogUpdateNeed::Current);
+    assert!(open_repository(&dest)
+        .expect("clone")
+        .find_commit(tip)
+        .is_err());
+}
+
+#[test]
+fn limited_check_offers_update_without_a_behind_count() {
+    let src = tempfile::tempdir().expect("src");
+    let src_repo = init_repo(src.path());
+    let oldest = write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "oldest",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_000,
+            content: "one\n",
+        },
+        None,
+    );
+    drop(src_repo);
+    let parent = tempfile::tempdir().expect("parent");
+    let dest = parent.path().join("clone");
+    clone_repository(&file_url(src.path()), &dest).expect("clone");
+    crate::worktree::clone_record::record_limited_clone(&dest, &sample_record(), 0).expect("depth");
+    let src_repo = open_repository(src.path()).expect("source");
+    let tip = write_commit(
+        &src_repo,
+        &FixtureSpec {
+            subject: "tip",
+            author_name: "A",
+            author_email: "a@example.test",
+            time: 1_000_000_100,
+            content: "two\n",
+        },
+        Some(oldest),
+    );
+    drop(src_repo);
+    let facts = catalog_sync_facts_for_path(&dest, None).expect("check");
+    assert_eq!(facts.behind, 0);
+    assert!(!facts.counts_known);
+    assert_eq!(facts.need, CatalogUpdateNeed::Fetch);
+    assert!(open_repository(&dest)
+        .expect("clone")
+        .find_commit(tip)
+        .is_err());
+}
+
 #[test]
 fn clone_repository_from_file_url() {
     let src = tempfile::tempdir().expect("src");
@@ -3897,7 +5052,7 @@ fn catalog_sync_facts_counts_known_tip() {
 }
 
 #[test]
-fn catalog_sync_facts_counted_fetches_without_checkout() {
+fn catalog_sync_facts_counted_does_not_fetch_or_checkout() {
     let (origin, _parent, dest) = clone_fixture();
     extra_commit(origin.path(), "origin newer", "counted\n", 1_800_000_910);
     let before = std::fs::read_to_string(dest.join("note.txt")).expect("before");
@@ -3906,9 +5061,9 @@ fn catalog_sync_facts_counted_fetches_without_checkout() {
         .refname_to_id("HEAD")
         .expect("head");
     let facts = catalog_sync_facts_counted(&dest, None).expect("counted");
-    assert_eq!(facts.need, CatalogUpdateNeed::Pull);
-    assert!(facts.counts_known);
-    assert_eq!(facts.behind, 1);
+    assert_eq!(facts.need, CatalogUpdateNeed::Fetch);
+    assert!(!facts.counts_known);
+    assert_eq!(facts.behind, 0);
     assert_eq!(facts.ahead, 0);
     assert_eq!(
         std::fs::read_to_string(dest.join("note.txt")).expect("after"),
@@ -3924,6 +5079,48 @@ fn catalog_sync_facts_counted_fetches_without_checkout() {
         .refname_to_id("HEAD")
         .expect("origin head");
     assert_ne!(head_after, origin_head);
+}
+
+#[test]
+fn ahead_behind_stops_at_the_label_cap_and_a_cancel_is_not_cached() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let (_origin, _parent, dest) = clone_fixture();
+    extra_commit(&dest, "local ahead", "ahead\n", 1_900_000_000);
+    let cancel = AtomicBool::new(true);
+    assert_eq!(
+        unpublished_ahead_behind_stoppable(&dest, Some(&cancel)),
+        None,
+        "a cancelled count is not a zero graph"
+    );
+    cancel.store(false, Ordering::Relaxed);
+    assert_eq!(
+        unpublished_ahead_behind_stoppable(&dest, Some(&cancel)),
+        Some((1, 0))
+    );
+    for step in 0..UNPUBLISHED_AHEAD_CAP {
+        extra_commit(
+            &dest,
+            "local ahead",
+            "ahead\n",
+            1_900_000_010 + i64::from(step as u32),
+        );
+    }
+    let (ahead, behind) = unpublished_ahead_behind(&dest).expect("capped");
+    assert_eq!(behind, 0);
+    assert_eq!(ahead, UNPUBLISHED_AHEAD_CAP + 1);
+}
+
+#[test]
+fn fetch_and_history_stop_when_cancelled() {
+    use std::sync::atomic::AtomicBool;
+
+    let (_origin, _parent, dest) = clone_fixture();
+    let cancel = AtomicBool::new(true);
+    let fetch = fetch_remote_stoppable(&dest, "origin", None, Some(&cancel)).expect_err("fetch");
+    assert!(fetch.message().contains("cancelled"));
+    let history = load_commits_page_stoppable(&dest, None, 10, Some(&cancel)).expect_err("history");
+    assert!(history.message().contains("cancelled"));
 }
 
 #[test]

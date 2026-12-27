@@ -1730,6 +1730,7 @@ pub(crate) fn run_github_sync_pull(
         PullFollow {
             after_merge: false,
             then_push: false,
+            pin_confirmed: false,
         },
     );
 }
@@ -1748,6 +1749,7 @@ pub(crate) fn run_github_sync_pull_chained(
         PullFollow {
             after_merge: false,
             then_push,
+            pin_confirmed: false,
         },
     );
 }
@@ -1756,6 +1758,59 @@ pub(crate) fn run_github_sync_pull_chained(
 struct PullFollow {
     after_merge: bool,
     then_push: bool,
+    pin_confirmed: bool,
+}
+
+/// `update` is the only response that leaves the snapshot.
+#[must_use]
+pub(crate) fn leave_pin_confirmed(response: &str) -> bool {
+    response == "update"
+}
+
+/// Asks before a pinned snapshot is replaced. Cancel does not fetch.
+pub(crate) fn build_leave_pin_dialog(on_update: impl Fn() + 'static) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Leave this snapshot?")
+        .body(
+            "Update from source replaces these files with the latest tip and keeps this history depth. Cancel leaves the snapshot in place.",
+        )
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("update", "Update");
+    dialog.set_response_appearance("update", adw::ResponseAppearance::Suggested);
+    apply_confirm_keys(&dialog, ConfirmDefault::Cancel);
+    dialog.connect_response(None, move |_, response| {
+        if leave_pin_confirmed(response) {
+            on_update();
+        }
+    });
+    dialog
+}
+
+fn present_leave_pin_dialog(
+    reload: &HistoryReload,
+    path: &Path,
+    remotes: &[git::RemoteInfo],
+    follow: PullFollow,
+) {
+    let path = path.to_path_buf();
+    let remotes = remotes.to_vec();
+    let dialog = build_leave_pin_dialog(clone!(
+        #[strong]
+        reload,
+        move || {
+            start_github_sync_pull(
+                &reload,
+                &path,
+                &remotes,
+                PullFollow {
+                    pin_confirmed: true,
+                    ..follow
+                },
+            );
+        }
+    ));
+    dialog.present(Some(&reload.overlay));
 }
 
 /// Pull waits while the clone-record commit is still running.
@@ -1803,6 +1858,7 @@ pub(crate) fn resume_pull_after_merge_commit(reload: &HistoryReload, path: &Path
         PullFollow {
             after_merge: true,
             then_push: false,
+            pin_confirmed: false,
         },
     );
 }
@@ -1813,6 +1869,13 @@ fn start_github_sync_pull(
     remotes: &[git::RemoteInfo],
     follow: PullFollow,
 ) {
+    if !follow.pin_confirmed
+        && crate::worktree::clone_record::read_clone_state(path)
+            .is_some_and(|state| state.linked && state.pinned)
+    {
+        present_leave_pin_dialog(reload, path, remotes, follow);
+        return;
+    }
     if wait_for_clone_record(reload, path, {
         let reload = reload.clone();
         let path = path.to_path_buf();
@@ -2300,6 +2363,23 @@ fn path_transfer_pending(reload: &HistoryReload, path: &Path) -> bool {
         && !reload.repo_busy.is_determinate(path)
 }
 
+/// Determinate transfer bar. `done` and `overall` are file counts.
+pub(crate) fn paint_transfer_count(
+    reload: &HistoryReload,
+    path: &Path,
+    text: &str,
+    done: usize,
+    overall: usize,
+) {
+    reload.repo_busy.mark_determinate(path);
+    let fraction = git::source_update_fraction(done, overall);
+    for_each_transfer_bar(reload, path, |bar| {
+        bar.set_visible(true);
+        bar.set_fraction(fraction);
+        bar.set_text(Some(text));
+    });
+}
+
 pub(crate) fn begin_push_progress(
     reload: &HistoryReload,
     path: &Path,
@@ -2694,10 +2774,14 @@ pub(crate) fn load_history_then(
         }
     }
     if previous.as_deref() != Some(path.as_path()) {
+        if let Some(previous) = previous.as_ref() {
+            super::library_picker::cancel_pull_check_for_path(reload, previous);
+        }
         crate::host::linux::common::ui::compress_job::stop_quiet(reload);
         reload.changes.venv_cache.borrow_mut().clear();
     }
     *reload.opened_repo.borrow_mut() = Some(path.clone());
+    super::history_list::sync_history_depth(reload);
     sync_library_open_sessions(reload);
     if crate::settings::pin_root_readme(reload.settings.as_ref()) {
         let _ = crate::editor::ensure_root_readme_pin(&path);
@@ -2721,6 +2805,7 @@ pub(crate) fn load_history_then(
     reload.stack.set_visible_child_name("open");
     show_open_load_bar(reload);
     let gen = bump_open_generation(reload);
+    super::history_list::cancel_history_walk(reload);
     reload
         .history_gen
         .set(reload.history_gen.get().wrapping_add(1));

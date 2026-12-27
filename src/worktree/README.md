@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, gitignore matcher, tracking review lists, and GTK-free editor policy. The Files editor lives under the Linux host.
-version: "1.0.160"
+version: "1.0.164"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-12-08"
+last_updated: "2026-12-26"
 ---
 
 # src/worktree/
@@ -30,7 +30,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `mgr.rs` | Reserved `.git-mgr` directory name, root path, `is_mgr_rel`, and `allow_files_rel` (Files may open `.git-mgr`, `.git-mgr/data`, and paths under `data/` only; `files_dir_locked` refuses create/rename/delete of those two folders) |
 | `data.rs` | Worktree About text, pending About, repository icon, and icon README. |
 | `creation.rs` | Creation commit of app-written `.git-mgr/data` files when the README carries the app banner and HEAD tracks nothing under that tree. User files such as the icon and About stay out. |
-| `clone_record.rs` | clone.json record; reading, writing, and removing the private record when a list row can push. Remotes stay |
+| `clone_record.rs` | clone.json record; reading, writing, and removing the private record when a list row can push. A pinned snapshot stores that commit, its subject, and its time. Raising depth writes the new number and leaves the pin. A lower depth records the limit after History writes the shallow file. Choosing a snapshot date writes that commit and the pin and leaves the depth. Remotes stay |
 | `clone_record_tests.rs` | `clone_record` unit tests (`#[cfg(test)]`) |
 | `clone_refresh.rs` | clone.json refresh around Pull and the chooser's second Pull, live on linked clones: fetch first, fold or one commit, skip when unchanged, no stars, pull-update log |
 | `clone_refresh_tests.rs` | `clone_refresh` unit tests (`#[cfg(test)]`) |

@@ -2,8 +2,10 @@
 
 use super::*;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchInfo {
@@ -108,12 +110,23 @@ pub fn load_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
 }
 
 /// Open `path` and list a newest-first page of commits reachable from HEAD.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn load_commits_page(
     path: &Path,
     after: Option<&str>,
     limit: usize,
 ) -> Result<CommitWalkPage, git2::Error> {
-    list_commits_page(&open_repository(path)?, after, limit)
+    load_commits_page_stoppable(path, after, limit, None)
+}
+
+/// Same as [`load_commits_page`]. `cancel` stops the walk between commits.
+pub fn load_commits_page_stoppable(
+    path: &Path,
+    after: Option<&str>,
+    limit: usize,
+    cancel: Option<&AtomicBool>,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_commits_page_stoppable(&open_repository(path)?, after, limit, cancel)
 }
 
 /// Open `path` and list local branches. Does not checkout or fetch.
@@ -190,13 +203,25 @@ pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, g
 }
 
 /// Open `path` and list a newest-first page of commits on local branch `name`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn load_commits_for_branch_page(
     path: &Path,
     name: &str,
     after: Option<&str>,
     limit: usize,
 ) -> Result<CommitWalkPage, git2::Error> {
-    list_commits_for_branch_page(&open_repository(path)?, name, after, limit)
+    load_commits_for_branch_page_stoppable(path, name, after, limit, None)
+}
+
+/// Same as [`load_commits_for_branch_page`]. `cancel` stops the walk.
+pub fn load_commits_for_branch_page_stoppable(
+    path: &Path,
+    name: &str,
+    after: Option<&str>,
+    limit: usize,
+    cancel: Option<&AtomicBool>,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_commits_for_branch_page_stoppable(&open_repository(path)?, name, after, limit, cancel)
 }
 
 /// Walk a local branch like `git log <name>` (newest first). Empty if unborn.
@@ -209,26 +234,48 @@ pub fn list_commits_for_branch(
 }
 
 /// Paged `git log <name>` (newest first). Empty and exhausted if unborn.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn list_commits_for_branch_page(
     repo: &git2::Repository,
     name: &str,
     after: Option<&str>,
     limit: usize,
 ) -> Result<CommitWalkPage, git2::Error> {
+    list_commits_for_branch_page_stoppable(repo, name, after, limit, None)
+}
+
+fn list_commits_for_branch_page_stoppable(
+    repo: &git2::Repository,
+    name: &str,
+    after: Option<&str>,
+    limit: usize,
+    cancel: Option<&AtomicBool>,
+) -> Result<CommitWalkPage, git2::Error> {
     let branch = repo.find_branch(name, git2::BranchType::Local)?;
     let Some(oid) = branch.get().target() else {
         return Ok(CommitWalkPage::empty_exhausted());
     };
-    list_commits_from_oid_page(repo, oid, after, limit)
+    list_commits_from_oid_page(repo, oid, after, limit, cancel)
 }
 
 /// Open `path` and list a newest-first page of the local-branch union.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn load_all_branch_commits_page(
     path: &Path,
     after: Option<&str>,
     limit: usize,
 ) -> Result<CommitWalkPage, git2::Error> {
-    list_all_branch_commits_page(&open_repository(path)?, after, limit)
+    load_all_branch_commits_page_stoppable(path, after, limit, None)
+}
+
+/// Same as [`load_all_branch_commits_page`]. `cancel` stops the walk.
+pub fn load_all_branch_commits_page_stoppable(
+    path: &Path,
+    after: Option<&str>,
+    limit: usize,
+    cancel: Option<&AtomicBool>,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_all_branch_commits_page_stoppable(&open_repository(path)?, after, limit, cancel)
 }
 
 /// Union of local branches. Commits not on main/master get a side-branch lane.
@@ -239,20 +286,30 @@ pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo
 
 /// Paged union of local branches. Lane assignment uses oid membership, not a
 /// second `CommitInfo` walk per branch.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn list_all_branch_commits_page(
     repo: &git2::Repository,
     after: Option<&str>,
     limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_all_branch_commits_page_stoppable(repo, after, limit, None)
+}
+
+fn list_all_branch_commits_page_stoppable(
+    repo: &git2::Repository,
+    after: Option<&str>,
+    limit: usize,
+    cancel: Option<&AtomicBool>,
 ) -> Result<CommitWalkPage, git2::Error> {
     let branches = list_local_branches(repo)?;
     if branches.is_empty() {
         return Ok(CommitWalkPage::empty_exhausted());
     }
     let trunk = default_history_branch(&branches);
-    let mut trunk_ids = HashSet::new();
+    let mut trunk_ids = None;
     if let Some(name) = trunk {
         if let Some(oid) = branch_target_oid(repo, name)? {
-            trunk_ids = collect_reachable_oids(repo, oid)?;
+            trunk_ids = Some(collect_reachable_oids(repo, oid, cancel)?);
         }
     }
     let side_names: Vec<&str> = branches
@@ -263,20 +320,20 @@ pub fn list_all_branch_commits_page(
     let mut side_ids = Vec::new();
     for name in &side_names {
         let ids = match branch_target_oid(repo, name)? {
-            Some(oid) => collect_reachable_oids(repo, oid)?,
-            None => HashSet::new(),
+            Some(oid) => collect_reachable_oids(repo, oid, cancel)?,
+            None => Arc::new(HashSet::new()),
         };
         side_ids.push(ids);
     }
     let mut walk = repo.revwalk()?;
-    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    walk.set_sorting(git2::Sort::TIME)?;
     for branch in &branches {
         if let Some(oid) = branch_target_oid(repo, &branch.name)? {
             walk.push(oid)?;
         }
     }
-    take_walk_page(repo, walk, after, limit, |info, oid| {
-        if !trunk_ids.contains(oid) {
+    take_walk_page(repo, walk, after, limit, cancel, |info, oid| {
+        if !trunk_ids.as_ref().is_some_and(|ids| ids.contains(oid)) {
             info.lane = side_ids
                 .iter()
                 .position(|ids| ids.contains(oid))
@@ -295,10 +352,20 @@ pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Er
 }
 
 /// Paged `git log` from HEAD (newest first). Empty and exhausted if unborn.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn list_commits_page(
     repo: &git2::Repository,
     after: Option<&str>,
     limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_commits_page_stoppable(repo, after, limit, None)
+}
+
+fn list_commits_page_stoppable(
+    repo: &git2::Repository,
+    after: Option<&str>,
+    limit: usize,
+    cancel: Option<&AtomicBool>,
 ) -> Result<CommitWalkPage, git2::Error> {
     let head_oid = match repo.head() {
         Ok(head) => head.target(),
@@ -308,7 +375,7 @@ pub fn list_commits_page(
     let Some(head_oid) = head_oid else {
         return Ok(CommitWalkPage::empty_exhausted());
     };
-    list_commits_from_oid_page(repo, head_oid, after, limit)
+    list_commits_from_oid_page(repo, head_oid, after, limit, cancel)
 }
 
 fn list_commits_from_oid_page(
@@ -316,11 +383,12 @@ fn list_commits_from_oid_page(
     oid: git2::Oid,
     after: Option<&str>,
     limit: usize,
+    cancel: Option<&AtomicBool>,
 ) -> Result<CommitWalkPage, git2::Error> {
     let mut walk = repo.revwalk()?;
-    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    walk.set_sorting(git2::Sort::TIME)?;
     walk.push(oid)?;
-    take_walk_page(repo, walk, after, limit, |_, _| {})
+    take_walk_page(repo, walk, after, limit, cancel, |_, _| {})
 }
 
 fn branch_target_oid(
@@ -331,17 +399,57 @@ fn branch_target_oid(
     Ok(branch.get().target())
 }
 
-/// Reachable oids from `tip` (topo + time). Does not build [`CommitInfo`].
+fn history_walk_cancelled() -> git2::Error {
+    git2::Error::from_str("history walk cancelled")
+}
+
+fn history_is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(AtomicOrdering::Relaxed))
+}
+
+fn reachable_cache() -> &'static Mutex<VecDeque<(git2::Oid, Arc<HashSet<git2::Oid>>)>> {
+    static CACHE: OnceLock<Mutex<VecDeque<(git2::Oid, Arc<HashSet<git2::Oid>>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+/// Reachable oids from `tip`. Does not build [`CommitInfo`].
+///
+/// A finished tip is reused. Date order is enough for membership, so this
+/// walk can stop when `cancel` is set instead of sorting the whole graph first.
 fn collect_reachable_oids(
     repo: &git2::Repository,
     tip: git2::Oid,
-) -> Result<HashSet<git2::Oid>, git2::Error> {
+    cancel: Option<&AtomicBool>,
+) -> Result<Arc<HashSet<git2::Oid>>, git2::Error> {
+    if history_is_cancelled(cancel) {
+        return Err(history_walk_cancelled());
+    }
+    if let Some(found) = reachable_cache()
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .iter()
+        .find(|(oid, _)| *oid == tip)
+    {
+        return Ok(Arc::clone(&found.1));
+    }
     let mut walk = repo.revwalk()?;
-    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    walk.set_sorting(git2::Sort::TIME)?;
     walk.push(tip)?;
     let mut ids = HashSet::new();
     for oid in walk {
+        if history_is_cancelled(cancel) {
+            return Err(history_walk_cancelled());
+        }
         ids.insert(oid?);
+    }
+    let ids = Arc::new(ids);
+    let mut cache = reachable_cache()
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    cache.retain(|(oid, _)| *oid != tip);
+    cache.push_front((tip, Arc::clone(&ids)));
+    while cache.len() > 8 {
+        cache.pop_back();
     }
     Ok(ids)
 }
@@ -351,6 +459,7 @@ fn take_walk_page(
     walk: git2::Revwalk<'_>,
     after: Option<&str>,
     limit: usize,
+    cancel: Option<&AtomicBool>,
     mut annotate: impl FnMut(&mut CommitInfo, &git2::Oid),
 ) -> Result<CommitWalkPage, git2::Error> {
     let after_oid = match after {
@@ -363,6 +472,9 @@ fn take_walk_page(
     let mut found_after = after_oid.is_none();
     let mut saw_more = false;
     for oid in walk {
+        if history_is_cancelled(cancel) {
+            return Err(history_walk_cancelled());
+        }
         let oid = oid?;
         if !seen.insert(oid) {
             continue;

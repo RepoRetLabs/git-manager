@@ -1,7 +1,7 @@
 ---
 title: "data/icons/Adwaita/"
 description: "Noun-folder icon source for Linux. Meson installs these files into the hicolor layout."
-version: "1.0.6"
+version: "1.0.7"
 status: current
 audience:
   - developers
@@ -13,7 +13,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../meson.build
   - ../../../packaging/linux/debian/deb13/copyright
-last_updated: "2026-12-25"
+last_updated: "2026-12-26"
 ---
 
 # data/icons/Adwaita/
@@ -58,7 +58,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 | [sidebar/](sidebar/README.md) | 2 | Left/right sidebar show controls and Markdown Map. |
 | [spell/](spell/README.md) | 1 | Spell-check candidate glyph. |
 | [text/](text/README.md) | 7 | Markdown text-format parent and mark glyphs. |
-| [view/](view/README.md) | 8 | Viewer mode, pin, overflow, Versions delta, and the still-image Measure ruler. |
+| [view/](view/README.md) | 9 | Viewer mode, pin, overflow, Versions delta, the still-image Measure ruler, and the locked-date padlock. |
 
 ## Coverage
 
@@ -80,6 +80,7 @@ License for Adwaita-origin symbolics stays [debian/copyright](../../../packaging
 
 | Version | Notes |
 |---------|--------|
+| 1.0.7 | `view/padlock-closed-symbolic.svg` marks a locked snapshot date (2026-12-26) |
 | 1.0.6 | `python/text-x-python.svg` is the `.py` mime mark. Simple Icons path, Python blue fill (2026-12-25) |
 | 1.0.5 | `view/ruler-right-symbolic.svg` is the still-image Measure button. Original glyph (2026-12-24) |
 | 1.0.4 | Six Adwaita names used by the app join the catalog. Install goes to the `git-manager` theme (2026-10-28) |

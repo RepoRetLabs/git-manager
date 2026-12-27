@@ -70,6 +70,7 @@ pub(crate) fn classify_repo_sync(
     login: &str,
     cache: &[GithubRemoteRepo],
     catalog: Option<git::CatalogSyncFacts>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<RepoSyncClass, String> {
     let remotes = git::list_remotes(path).map_err(|err| err.to_string())?;
     let head_born = head.is_some_and(|head| !head.unborn && !head.detached);
@@ -85,14 +86,47 @@ pub(crate) fn classify_repo_sync(
         Some(basename.as_str()),
         head_born,
     );
-    let is_linked_clone =
-        crate::worktree::clone_record::read_clone_state(path).is_some_and(|state| state.linked);
+    let clone_state = crate::worktree::clone_record::read_clone_state(path);
+    let is_linked_clone = clone_state.as_ref().is_some_and(|state| state.linked);
+    let pinned = clone_state
+        .as_ref()
+        .is_some_and(|state| state.linked && state.pinned);
+    let limited = clone_state
+        .as_ref()
+        .is_some_and(|state| state.linked && state.depth.is_some());
     let publish = if is_linked_clone {
         github::PublishNeed::PushExisting
     } else {
         plan.need
     };
-    let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
+    let catalog = if pinned {
+        Some(git::CatalogSyncFacts {
+            need: git::CatalogUpdateNeed::Current,
+            ahead: 0,
+            behind: 0,
+            counts_known: true,
+        })
+    } else {
+        catalog
+    };
+    let saved = catalog;
+    let counts_known = saved.is_some_and(|facts| facts.counts_known);
+    let skip_walk = pinned || (limited && !counts_known);
+    let (local_ahead, local_behind) = if skip_walk {
+        (0, 0)
+    } else if let Some(facts) = saved.filter(|facts| facts.counts_known) {
+        (facts.ahead, facts.behind)
+    } else if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
+        return Err("graph walk cancelled".to_string());
+    } else {
+        match git::unpublished_ahead_behind_stoppable(path, cancel) {
+            Some(counts) => counts,
+            None if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) => {
+                return Err("graph walk cancelled".to_string());
+            }
+            None => (0, 0),
+        }
+    };
     let (ahead, behind, catalog_need) = github_sync_graph(catalog, local_ahead, local_behind);
     let has_conflicts = head.is_some_and(|head| head.has_conflicts);
     let dirty = head.is_some_and(|head| head.dirty);
@@ -263,5 +297,60 @@ mod tests {
         checkout.allow_conflicts(true);
         repo.merge(&[&annotated], None, Some(&mut checkout))
             .expect("merge");
+    }
+
+    #[test]
+    fn limited_clone_does_not_use_a_walked_behind_count() {
+        let root = tempfile::tempdir().expect("temp");
+        let work = root.path().join("work");
+        std::fs::create_dir(&work).expect("dir");
+        let repo = init_repo(&work);
+        write_and_commit(&repo, &[("note.txt", "one\n")], "one");
+        let first = repo.head().expect("head").target().expect("oid");
+        write_and_commit(&repo, &[("note.txt", "two\n")], "two");
+        let second = repo.head().expect("head").target().expect("oid");
+        repo.remote("origin", "https://github.com/acme/app.git")
+            .expect("remote");
+        repo.reference("refs/remotes/origin/main", second, true, "upstream")
+            .expect("upstream");
+        repo.find_reference("refs/heads/main")
+            .expect("main")
+            .set_target(first, "back")
+            .expect("reset branch");
+        repo.set_head("refs/heads/main").expect("head");
+        repo.find_branch("main", git2::BranchType::Local)
+            .expect("main")
+            .set_upstream(Some("origin/main"))
+            .expect("track");
+        drop(repo);
+        let record = crate::worktree::clone_record::CloneRecord {
+            source: crate::github::GithubRepoRef {
+                owner: "acme".into(),
+                name: "app".into(),
+            },
+            about: None,
+            stars: None,
+        };
+        crate::worktree::clone_record::record_limited_clone(&work, &record, 0).expect("depth");
+        let walked = crate::git::unpublished_ahead_behind(&work).expect("local graph");
+        assert!(
+            walked.1 > 0,
+            "the stored commits are behind the tracking tip"
+        );
+        let class = super::classify_repo_sync(
+            &work,
+            None,
+            "",
+            &[],
+            Some(crate::git::CatalogSyncFacts {
+                need: crate::git::CatalogUpdateNeed::Fetch,
+                ahead: 0,
+                behind: 0,
+                counts_known: false,
+            }),
+            None,
+        )
+        .expect("class");
+        assert_eq!(class.behind, 0, "a stored depth does not paint that walk");
     }
 }

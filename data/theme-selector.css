@@ -98,6 +98,14 @@ overlay-split-view.pane-split > border {
   margin-left: 6px;
 }
 
+button#history-snapshot.history-snapshot-locked {
+  color: @accent_bg_color;
+}
+
+.branch-line-total .branch-line-lock {
+  color: @accent_bg_color;
+}
+
 /* Same box as a header button: 24px plus 5px padding, 9px corners.
    Unfilled until hover, so it does not look pressed at rest. */
 .branch-line-total {
@@ -1152,7 +1160,19 @@ list.repo-tree > row.commit-file.files-compressing progressbar.files-compress-ba
 list.repo-tree .commit-file-name.files-local-only {
   color: @success_color;
 }
-list.repo-tree image.files-local-only-icon {
+list.repo-tree button.files-local-only-icon,
+list.repo-tree button.files-local-only-icon:hover,
+list.repo-tree button.files-local-only-icon:active {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: @success_color;
+}
+list.repo-tree button.files-local-only-icon image {
   color: @success_color;
 }
 /* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
@@ -1163,6 +1183,44 @@ list.repo-tree > row.commit-file image.files-row-pin {
 list.repo-tree > row.commit-file image.files-row-change-dot {
   -gtk-icon-size: 8px;
   color: @accent_color;
+}
+/* Clone dialog. The active URL line is a Files row: bright accent on the
+   band, a dark gap under it, and the URL on the text-box fill. The text
+   window and the side borders stay clear so that band shows through. The
+   URL keeps the normal text color. This is not a glyph selection. */
+textview.clone-url-lines text,
+textview.clone-url-lines border {
+  background-color: transparent;
+}
+textview.clone-url-lines overlay.clone-line-active label:not(.error) {
+  color: @accent_fg_color;
+}
+textview.clone-url-lines box.clone-line-active image.clone-line-mark {
+  color: @accent_fg_color;
+}
+/* Clone calendar and the snapshot date dialog. The same 8px accent dot. */
+popover.snapshot-month image.files-row-change-dot,
+.snapshot-month image.files-row-change-dot {
+  -gtk-icon-size: 8px;
+  color: @accent_color;
+}
+/* Same 34px action height as the repository card and conflict choices. */
+button.snapshot-date-action,
+button.suggested-action.snapshot-date-action {
+  min-height: 34px;
+  min-width: 0;
+  padding: 4px 12px;
+}
+.snapshot-month .snapshot-day {
+  border-radius: 8px;
+}
+.snapshot-month .snapshot-day-selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+.snapshot-month .snapshot-day-selected label,
+.snapshot-month .snapshot-day-selected image.files-row-change-dot {
+  color: @accent_fg_color;
 }
 list.repo-tree > row.commit-file.selected image.files-row-pin,
 list.repo-tree > row.commit-file.selected image.files-row-change-dot,

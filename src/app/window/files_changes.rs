@@ -1,7 +1,7 @@
 //! files changes helpers for the window shell.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -170,8 +170,8 @@ pub(crate) fn github_account_has_commit_items(reload: &HistoryReload) -> bool {
         .changes
         .last
         .borrow()
-        .as_ref()
-        .is_some_and(|status| !status.is_clean());
+        .clone()
+        .is_some_and(|status| !status_commit_clean(reload, &status));
     github::github_commit_items_present(dirty, commits_allowed(reload))
 }
 
@@ -948,6 +948,7 @@ pub(crate) fn build_changes_pane(
         tucked_dim: Rc::new(RefCell::new(None)),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
         tree_source_paths: Rc::new(RefCell::new(None)),
+        tree_source_base: Rc::new(RefCell::new(None)),
         tree_typeahead: Rc::new(RefCell::new(String::new())),
         tree_typeahead_at: Rc::new(Cell::new(None)),
         tree_scroll: Rc::new(TreeScrollHold::new()),
@@ -1929,11 +1930,57 @@ fn commits_allowed(reload: &HistoryReload) -> bool {
         .is_none_or(|path| crate::worktree::clone_record::require_independent_commits(path).is_ok())
 }
 
+/// Source paths for commit chrome. `None` means every status path counts.
+/// A linked clone reuses the Files snapshot for the current base commit.
+fn commit_source_paths(reload: &HistoryReload) -> Option<BTreeSet<String>> {
+    let path = reload.opened_repo.borrow().clone()?;
+    refresh_tree_source_cache(reload, &path);
+    reload.changes.tree_source_paths.borrow().clone()
+}
+
+fn status_commit_clean(reload: &HistoryReload, status: &git::WorktreeStatus) -> bool {
+    let owned = commit_source_paths(reload);
+    !status.has_conflicts()
+        && !status.entries.iter().any(|entry| {
+            crate::library::entry_counts_as_commit(
+                &entry.path,
+                entry.renamed_from.as_deref(),
+                owned.as_ref(),
+            )
+        })
+}
+
+/// Status rows that can be committed. Local-only files on a linked clone are left out,
+/// so the title total and the GitHub page do not treat them as pending commits.
+pub(crate) fn commit_change_count(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
+    commit_work_entries(reload, status).len()
+}
+
+fn commit_work_entries(
+    reload: &HistoryReload,
+    status: &git::WorktreeStatus,
+) -> Vec<git::StatusEntry> {
+    let owned = commit_source_paths(reload);
+    status
+        .entries
+        .iter()
+        .filter(|entry| {
+            crate::library::entry_counts_as_commit(
+                &entry.path,
+                entry.renamed_from.as_deref(),
+                owned.as_ref(),
+            )
+        })
+        .cloned()
+        .collect()
+}
+
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
     sync_undo_commit_visible(reload, Some(status));
     sync_github_publish_bar(reload, Some(status));
+    let commit_clean = status_commit_clean(reload, status);
     let work = github_changes_show_work(
-        status.is_clean(),
+        commit_clean,
         status.has_conflicts(),
         stash_n,
         commits_allowed(reload),
@@ -1943,21 +1990,25 @@ fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stas
     } else {
         reload.changes.stack.set_visible_child_name("clean");
     }
-    sync_github_clean_chrome(reload, status.is_clean());
+    sync_github_clean_chrome(reload, Some(status));
+}
+
+fn account_opens_for(reload: &HistoryReload, status: &git::WorktreeStatus) -> bool {
+    let clean = github::github_clean_account_visible(status_commit_clean(reload, status));
+    github::github_management_stays_open(clean, commits_allowed(reload), status.has_conflicts())
 }
 
 pub(crate) fn github_clean_account_holds(reload: &HistoryReload) -> bool {
     let last = reload.changes.last.borrow();
-    let Some(status) = last.as_ref() else {
-        return false;
-    };
-    let clean = github::github_clean_account_visible(status.is_clean());
-    let conflicts = status.has_conflicts();
-    github::github_management_stays_open(clean, commits_allowed(reload), conflicts)
+    last.as_ref()
+        .is_some_and(|status| account_opens_for(reload, status))
 }
 
-pub(crate) fn sync_github_clean_chrome(reload: &HistoryReload, clean: bool) {
-    let show = clean || github_clean_account_holds(reload);
+pub(crate) fn sync_github_clean_chrome(
+    reload: &HistoryReload,
+    status: Option<&git::WorktreeStatus>,
+) {
+    let show = status.is_some_and(|status| account_opens_for(reload, status));
     if show && !stash_files_view_open(reload) {
         reload.changes.github_account_auto.set(true);
         if !github_account_view_open(reload) {
@@ -2640,7 +2691,7 @@ pub(crate) fn github_account_sync_facts(
         .get(&path)
         .copied();
     let head = status.map(super::repo_facts::RepoHeadFacts::from_status);
-    match super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog) {
+    match super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog, None) {
         Ok(class) => (class.publish, class.need, class.ahead, class.behind),
         Err(_) => (
             github::PublishNeed::SignInFirst,
@@ -2682,7 +2733,8 @@ pub(crate) fn sync_github_publish_bar(
         .copied();
     let head = status.map(super::repo_facts::RepoHeadFacts::from_status);
     let work = status.map(|status| crate::library::library_work_hint(&path, status));
-    let class = super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog).ok();
+    let class =
+        super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog, None).ok();
     let target = super::library_picker::repo_action_target(reload);
     let stored = reload.github_home.stored_freshness.borrow();
     let same = target.as_deref() == Some(path.as_path());
@@ -3024,13 +3076,11 @@ pub(crate) fn set_stash_files_open(reload: &HistoryReload, on: bool) {
     } else {
         reload.changes.stash_current.replace(None);
     }
-    let status = reload.changes.last.borrow();
-    let clean = status.as_ref().is_some_and(git::WorktreeStatus::is_clean);
+    let status = reload.changes.last.borrow().clone();
     sync_composer_visible(reload, status.as_ref());
     sync_undo_commit_visible(reload, status.as_ref());
     sync_github_publish_bar(reload, status.as_ref());
-    drop(status);
-    sync_github_clean_chrome(reload, clean);
+    sync_github_clean_chrome(reload, status.as_ref());
 }
 
 fn bind_stash_files(reload: &HistoryReload) {
@@ -4833,9 +4883,41 @@ pub(crate) fn branch_line_total_box() -> gtk::Box {
     clean.add_css_class("branch-line-clean");
     clean.set_can_target(false);
     clean.set_visible(false);
+    let lock = gtk::Image::from_icon_name("padlock-closed-symbolic");
+    lock.set_pixel_size(16);
+    lock.add_css_class("branch-line-lock");
+    lock.set_can_target(false);
+    lock.set_visible(false);
+    lock.set_margin_start(4);
     box_.append(&icon);
     box_.append(&clean);
+    box_.append(&lock);
     box_
+}
+
+/// `YYYY-MM-DD` from a recorded snapshot stamp. The time of day stays off the title.
+pub(crate) fn clone_commit_day(snapshot_at: Option<&str>) -> Option<&str> {
+    let text = snapshot_at?;
+    let day = text.get(..10)?;
+    let bytes = day.as_bytes();
+    if bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || *byte == b'-')
+    {
+        Some(day)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn linked_clean_caption(linked: bool, day: Option<&str>) -> &str {
+    match (linked, day) {
+        (true, Some(day)) if !day.is_empty() => day,
+        _ => "Clean",
+    }
 }
 
 pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32, u32)>) {
@@ -4857,7 +4939,12 @@ pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32
     };
     apply_line_count_labels(&add, &slash, &del, counts, add_width, del_width);
     let clean = counts.is_none() && open;
-    show_branch_clean_mark(box_, clean);
+    let (caption, locked) = if clean {
+        linked_title_mark(reload)
+    } else {
+        ("Clean".to_string(), false)
+    };
+    show_branch_clean_mark(box_, clean, &caption, locked);
     if let Some((added, deleted)) = counts {
         box_.set_visible(true);
         box_.set_tooltip_text(Some("Recent changes"));
@@ -4865,21 +4952,71 @@ pub(crate) fn show_branch_line_total(reload: &HistoryReload, counts: Option<(u32
         box_.update_property(&[gtk::accessible::Property::Label(&a11y)]);
     } else if clean {
         box_.set_visible(true);
-        box_.set_tooltip_text(Some("Worktree matches the last commit"));
-        box_.update_property(&[gtk::accessible::Property::Label(
-            "Worktree matches the last commit",
-        )]);
+        if locked {
+            box_.set_tooltip_text(Some("Files are locked to this commit"));
+            let a11y = format!("Locked to {caption}");
+            box_.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+        } else if caption == "Clean" {
+            box_.set_tooltip_text(Some("Worktree matches the last commit"));
+            box_.update_property(&[gtk::accessible::Property::Label(
+                "Worktree matches the last commit",
+            )]);
+        } else {
+            box_.set_tooltip_text(Some("Worktree matches the last commit"));
+            let a11y = format!("Last commit {caption}");
+            box_.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+        }
     } else {
         box_.set_visible(false);
     }
 }
 
-fn show_branch_clean_mark(box_: &gtk::Box, shown: bool) {
+fn linked_title_mark(reload: &HistoryReload) -> (String, bool) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return ("Clean".to_string(), false);
+    };
+    let Some(state) = crate::worktree::clone_record::read_clone_state(&path) else {
+        return ("Clean".to_string(), false);
+    };
+    if !state.linked {
+        return ("Clean".to_string(), false);
+    }
+    let from_review = reload
+        .branch_review
+        .borrow()
+        .as_ref()
+        .and_then(|review| review.time_seconds.and_then(review_commit_day));
+    let day = from_review.or_else(|| {
+        state
+            .snapshot_at
+            .as_deref()
+            .and_then(|text| clone_commit_day(Some(text)))
+            .map(str::to_string)
+    });
+    let caption = linked_clean_caption(true, day.as_deref()).to_string();
+    let locked = state.pinned && caption != "Clean";
+    (caption, locked)
+}
+
+fn review_commit_day(seconds: i64) -> Option<String> {
+    glib::DateTime::from_unix_local(seconds)
+        .ok()
+        .and_then(|when| when.format("%Y-%m-%d").ok())
+        .map(|text| text.to_string())
+}
+
+fn show_branch_clean_mark(box_: &gtk::Box, shown: bool, caption: &str, locked: bool) {
     if let Some(icon) = widget_by_class(box_, "branch-line-clean-icon") {
         icon.set_visible(shown);
     }
-    if let Some(label) = widget_by_class(box_, "branch-line-clean") {
+    if let Some(label) = widget_by_class(box_, "branch-line-clean")
+        .and_then(|widget| widget.downcast::<gtk::Label>().ok())
+    {
+        label.set_text(caption);
         label.set_visible(shown);
+    }
+    if let Some(lock) = widget_by_class(box_, "branch-line-lock") {
+        lock.set_visible(shown && locked);
     }
 }
 
@@ -4922,8 +5059,8 @@ fn request_change_line_stats(reload: &HistoryReload, status: &git::WorktreeStatu
         drop_line_counts(reload);
         return;
     };
-    let countable = status
-        .entries
+    let commit_entries = commit_work_entries(reload, status);
+    let countable = commit_entries
         .iter()
         .any(|entry| line_count_kind(entry.unstaged) || line_count_kind(entry.staged));
     let gen = reload.changes.line_stat_gen.get().wrapping_add(1);
@@ -4938,7 +5075,7 @@ fn request_change_line_stats(reload: &HistoryReload, status: &git::WorktreeStatu
         super::branch_review::clear_branch_review(reload);
     }
     let entries = if countable {
-        status.entries.clone()
+        commit_entries
     } else {
         Vec::new()
     };
@@ -4951,18 +5088,14 @@ fn request_change_line_stats(reload: &HistoryReload, status: &git::WorktreeStatu
         } else {
             Vec::new()
         };
-        // An empty list diffs the whole tree. This path has nothing to count,
-        // so the panel keeps the last commit and leaves files and the patch empty.
-        let mut review = git::worktree_review(&path, &entries).ok();
-        if !countable {
-            if let Some(review) = review.as_mut() {
-                review.added = 0;
-                review.deleted = 0;
-                review.conflicts = 0;
-                review.files.clear();
-                review.diff_text.clear();
-            }
-        }
+        // Nothing to commit: keep the last-commit label and do not diff.
+        // An empty path list would diff the whole tree and collide with the
+        // source reachability check on a linked clone.
+        let review = if countable {
+            git::worktree_review(&path, &entries).ok()
+        } else {
+            git::worktree_head_review(&path).ok()
+        };
         let _ = tx.send((stats, review));
     });
     let queued = reload.clone();

@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo, per-repository archive updates). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.53"
+version: "1.0.54"
 status: current
 audience:
   - ai-agents
@@ -17,7 +17,7 @@ related:
   - ../../src/worktree/undo.rs
   - ../../src/library/archive_pref.rs
   - ../WORKBOARD.md
-last_updated: "2026-12-25"
+last_updated: "2026-12-26"
 ---
 
 # Worktree `.git-mgr` directory
@@ -81,12 +81,12 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
 | `.git-mgr/data/clone.json` | Legacy clone record. Existing tracked or user-owned files remain untouched; new clone identity is stored privately under `.git/git-manager/clone.json`. | Legacy versions / user |
-| `.git/git-manager/clone.json` | Versioned local source, public About/stars, link state and source baseline. Private state wins over valid legacy state; malformed state refuses guarded operations. Archives with Git include and fingerprint this state. No automatic metadata commits. Confirmed source replacement aligns the branch/index and saves the source baseline; Detach and Restore Link do not commit. See [source-managed clones](../../CLI-GUIDE.md#source-managed-clones). | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/git/source_update.rs` |
+| `.git/git-manager/clone.json` | Versioned local source, public About/stars, link state and source baseline. Optional `depth` is a non-negative integer: absent means a full history, `0` is the snapshot commit and no parents, and `N` is that commit plus N parents. Optional `pinned` is true when that snapshot was not the tip; absent means false. Optional `snapshot_subject` is the one-line subject. Optional `snapshot_at` is the committer time as RFC3339. A malformed `depth`, `pinned`, `snapshot_subject`, or `snapshot_at` refuses the record. Private state wins over valid legacy state; malformed state refuses guarded operations. Archives with Git include and fingerprint this state. No automatic metadata commits. Confirmed source replacement aligns the branch/index and saves the source baseline; Detach and Restore Link do not commit. See [source-managed clones](../../CLI-GUIDE.md#source-managed-clones). | `src/worktree/clone_record.rs`, `src/worktree/clone_refresh.rs`, `src/git/source_update.rs` |
 | `.git/git-manager/source-backup-<id>/` | Owner-private source-update recovery manifest, original index/clone state, staged blobs, disk snapshot and target index. Completed updates retain `completed.json`; snapshots can include ignored files and app caches. Included and fingerprinted in archives with Git, unlike live cache exclusions. See [recovery](../../CLI-GUIDE.md#manual-source-update-recovery) and [privacy](../../SECURITY.md#source-managed-replacement). | `src/git/source_update.rs`, `src/pack/gitdir.rs`, `src/pack/manifest.rs` |
 | `.git/git-manager/source-update.json` | Durable incomplete-source-update marker. Blocks conflicting operations and archives until independently verified manual recovery; never delete merely to bypass refusal. | `src/git/source_update.rs`, `src/git/repair_journal.rs` |
 | `.git/git-manager/operation.lock` | Retained owner-local lock file for nonblocking coordination of Fetch, Push, complete Pull routes, explicit divergence-backup creation, origin addition/configuration, jailed editor saves, repository app-data/cache/log writes, selected stage/unstage, commit, hunk, unstaged-discard, stash, Restore, clone-state, archive/export and Files mutations in ordinary worktrees. Excluded from archives; the file's presence alone does not mean a lock is held. Archive-file deletion remains outside this worktree lock. | `src/git/repair_journal.rs`, `src/worktree/workdir.rs` |
 | `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px), a cloned Repository Center list row (32px), an unlinked **Open now** or **Local Repositories** row (32px), the Repository Center emblem (128px), and the Repository Management emblem (128px). A cloud row keeps the GitHub mark. The list row stays the Adwaita 50px header. The emblem does not span the 300px preview. The push highlight stays on that row. Conflict Local and Pull marks stay themed. Deleting `icon.svg` clears the painted texture and those marks fall back at once. Cached by absolute path and mtime. Decode with the preview SVG path (64 KiB cap; no external refs). The logo click is **Change icon** and writes only this path. The **⋯** menu also has **Change icon**. A leading spacer matches that button so the logo stays centered; the spacer hides with the menu. Uncloned GitHub icons stay deferred. Never tokens. | User / **Change icon** / Files save under `data/` / AI install into this path |
-| `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
+| `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. An archive does not pack this directory. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
 | `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, owner/name/clone_url/private/`pushed_at_unix`). An older file may still contain `installation_count`; that field is ignored. Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
 | `.git-mgr/github/catalog-about.json` | Signed-in catalog About map (`login`, slug → description / stars / watching / forks). Paints the Ctrl+Shift+O preview immediately; `GET /repos/…` runs only when that slug is missing. Never tokens. | After a successful catalog About GET |
@@ -130,6 +130,7 @@ Export does not write symlink entries. A worktree symlink is followed and the ta
 
 | Version | Notes |
 |---------|--------|
+| 1.0.54 | Private `clone.json` may store `depth`, `pinned`, `snapshot_subject`, and `snapshot_at`. A missing `depth` stays a full history. `github/` stays unpacked (2026-12-26) |
 | 1.0.53 | Archives pack `data/**`, `keep/**`, `resource/**`, and `.git-mgr/README.md`. `archive.json` records the tracking switch. A pocket edit or a flip marks the archive out of date (2026-12-25) |
 | 1.0.52 | `.git-mgr` tracking row grays the idle word and the bar. The menu has no check column (2026-12-25) |
 | 1.0.51 | `.git-mgr` menu starts with a tracking check. New file, New folder, and Paste are omitted. That folder is first in Files (2026-12-25) |

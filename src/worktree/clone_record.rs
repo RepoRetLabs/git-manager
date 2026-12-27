@@ -28,6 +28,15 @@ pub struct CloneState {
     pub record: CloneRecord,
     pub linked: bool,
     pub base: Option<git2::Oid>,
+    /// `None` is a full history. `Some(0)` is the snapshot commit and no parents.
+    /// `Some(n)` is that commit plus `n` parents.
+    pub depth: Option<u64>,
+    /// True when the user chose a snapshot that was not the tip.
+    pub pinned: bool,
+    /// One-line subject of the snapshot commit.
+    pub snapshot_subject: Option<String>,
+    /// Committer time of the snapshot, RFC3339.
+    pub snapshot_at: Option<String>,
 }
 
 impl CloneState {
@@ -41,10 +50,145 @@ impl CloneState {
         if let Some(base) = self.base {
             value["base"] = Value::String(base.to_string());
         }
+        if let Some(depth) = self.depth {
+            value["depth"] = Value::from(depth);
+        }
+        if self.pinned {
+            value["pinned"] = Value::Bool(true);
+        }
+        if let Some(subject) = &self.snapshot_subject {
+            value["snapshot_subject"] = Value::String(subject.clone());
+        }
+        if let Some(at) = &self.snapshot_at {
+            value["snapshot_at"] = Value::String(at.clone());
+        }
         let mut result = serde_json::to_string_pretty(&value).expect("serialize clone state");
         result.push('\n');
         result
     }
+}
+
+/// One line. An empty subject or a line break is not a snapshot title.
+fn snapshot_subject_ok(text: &str) -> bool {
+    !text.is_empty() && !text.contains(['\n', '\r'])
+}
+
+/// `YYYY-MM-DDTHH:MM:SS` with an optional fraction and a `Z` or `±HH:MM` offset.
+fn snapshot_at_ok(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() < 20 || !date_time_prefix(bytes) {
+        return false;
+    }
+    let mut rest = &bytes[19..];
+    if rest.first() == Some(&b'.') {
+        let digits = rest[1..].iter().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 {
+            return false;
+        }
+        rest = &rest[1 + digits..];
+    }
+    match rest {
+        [b'Z'] => true,
+        [sign, hour_hi, hour_lo, b':', minute_hi, minute_lo]
+            if (*sign == b'+' || *sign == b'-')
+                && hour_hi.is_ascii_digit()
+                && hour_lo.is_ascii_digit()
+                && minute_hi.is_ascii_digit()
+                && minute_lo.is_ascii_digit() =>
+        {
+            let hour = (*hour_hi - b'0') * 10 + (*hour_lo - b'0');
+            let minute = (*minute_hi - b'0') * 10 + (*minute_lo - b'0');
+            hour <= 23 && minute <= 59
+        }
+        _ => false,
+    }
+}
+
+fn date_time_prefix(bytes: &[u8]) -> bool {
+    let digits = |range: std::ops::Range<usize>| bytes[range].iter().all(u8::is_ascii_digit);
+    bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes[10] == b'T'
+        && bytes[13] == b':'
+        && bytes[16] == b':'
+        && digits(0..4)
+        && digits(5..7)
+        && digits(8..10)
+        && digits(11..13)
+        && digits(14..16)
+        && digits(17..19)
+        && (1..=12).contains(&pair(bytes, 5))
+        && (1..=31).contains(&pair(bytes, 8))
+        && pair(bytes, 11) <= 23
+        && pair(bytes, 14) <= 59
+        && pair(bytes, 17) <= 60
+}
+
+fn pair(bytes: &[u8], at: usize) -> u8 {
+    (bytes[at] - b'0') * 10 + (bytes[at + 1] - b'0')
+}
+
+fn snapshot_fields(commit: &git2::Commit<'_>) -> (Option<String>, Option<String>) {
+    let subject = commit
+        .summary()
+        .filter(|text| snapshot_subject_ok(text))
+        .map(str::to_string);
+    (subject, snapshot_stamp(commit.time()))
+}
+
+/// Committer time as RFC3339. `None` when the stamp would not parse back.
+fn snapshot_stamp(time: git2::Time) -> Option<String> {
+    let offset = time.offset_minutes();
+    let local = time
+        .seconds()
+        .checked_add(i64::from(offset).checked_mul(60)?)?;
+    let (year, month, day, hour, minute, second) = civil_from_unix(local)?;
+    let sign = if offset >= 0 { '+' } else { '-' };
+    let abs = offset.unsigned_abs();
+    let zone_hour = abs / 60;
+    let zone_minute = abs % 60;
+    if zone_hour > 23 {
+        return None;
+    }
+    let text = format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}{sign}{zone_hour:02}:{zone_minute:02}"
+    );
+    snapshot_at_ok(&text).then_some(text)
+}
+
+/// `seconds` is a Unix time already shifted by the committer offset.
+fn civil_from_unix(seconds: i64) -> Option<(i32, u32, u32, u32, u32, u32)> {
+    if seconds < 0 {
+        return None;
+    }
+    let days = seconds.div_euclid(86_400);
+    let tod = seconds.rem_euclid(86_400) as u32;
+    let hour = tod / 3_600;
+    let minute = (tod % 3_600) / 60;
+    let second = tod % 60;
+    let (year, month, day) = civil_from_days(days)?;
+    Some((year, month, day, hour, minute, second))
+}
+
+/// Days since 1970-01-01 to a civil date. Algorithm of Howard Hinnant.
+fn civil_from_days(days: i64) -> Option<(i32, u32, u32)> {
+    let z = days + 719_468;
+    if z < 0 {
+        return None;
+    }
+    let era = z / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { y + 1 } else { y };
+    if !(0..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    Some((year as i32, month as u32, day as u32))
 }
 
 impl CloneRecord {
@@ -125,6 +269,26 @@ impl CloneRecord {
             Some(Value::String(value)) => Some(git2::Oid::from_str(value).ok()?),
             Some(_) => return None,
         };
+        let depth = match value.get("depth") {
+            None | Some(Value::Null) => None,
+            Some(Value::Number(number)) => Some(number.as_u64()?),
+            Some(_) => return None,
+        };
+        let pinned = match value.get("pinned") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(flag)) => *flag,
+            Some(_) => return None,
+        };
+        let snapshot_subject = match value.get("snapshot_subject") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(text)) if snapshot_subject_ok(text) => Some(text.clone()),
+            Some(_) => return None,
+        };
+        let snapshot_at = match value.get("snapshot_at") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(text)) if snapshot_at_ok(text) => Some(text.clone()),
+            Some(_) => return None,
+        };
         Some(CloneState {
             record: Self {
                 source: GithubRepoRef { owner, name },
@@ -133,6 +297,10 @@ impl CloneRecord {
             },
             linked: !explicitly_unlinked,
             base,
+            depth,
+            pinned,
+            snapshot_subject,
+            snapshot_at,
         })
     }
 
@@ -404,10 +572,190 @@ fn record_clone_locked(workdir: &Path, record: &CloneRecord) -> Result<(), git2:
             record: record.clone(),
             linked: true,
             base,
+            depth: None,
+            pinned: false,
+            snapshot_subject: None,
+            snapshot_at: None,
         },
     )
     .map_err(|err| git2::Error::from_str(&err.to_string()))?;
     Ok(())
+}
+
+/// Record a clone checked out at one commit that is not the tip.
+///
+/// `depth` `None` is a full history. The subject and time come from that commit.
+pub(crate) fn record_pinned_clone(
+    workdir: &Path,
+    record: &CloneRecord,
+    depth: Option<u64>,
+) -> Result<(), git2::Error> {
+    crate::git::with_worktree_operation(workdir, "record clone state", || {
+        record_pinned_clone_locked(workdir, record, depth)
+    })
+}
+
+fn record_pinned_clone_locked(
+    workdir: &Path,
+    record: &CloneRecord,
+    depth: Option<u64>,
+) -> Result<(), git2::Error> {
+    let repo = git2::Repository::open(workdir)?;
+    let head = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+    let Some(commit) = head else {
+        return Err(git2::Error::from_str("clone has no snapshot commit"));
+    };
+    let (subject, at) = snapshot_fields(&commit);
+    write_private_state(
+        workdir,
+        &CloneState {
+            record: record.clone(),
+            linked: true,
+            base: Some(commit.id()),
+            depth,
+            pinned: true,
+            snapshot_subject: subject,
+            snapshot_at: at,
+        },
+    )
+    .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    Ok(())
+}
+
+/// Record a depth-limited clone. The tip is not pinned.
+pub(crate) fn record_limited_clone(
+    workdir: &Path,
+    record: &CloneRecord,
+    depth: u64,
+) -> Result<(), git2::Error> {
+    crate::git::with_worktree_operation(workdir, "record clone state", || {
+        record_limited_clone_locked(workdir, record, depth)
+    })
+}
+
+fn record_limited_clone_locked(
+    workdir: &Path,
+    record: &CloneRecord,
+    depth: u64,
+) -> Result<(), git2::Error> {
+    let repo = git2::Repository::open(workdir)?;
+    let head = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+    let Some(commit) = head else {
+        return Err(git2::Error::from_str("clone has no snapshot commit"));
+    };
+    let (subject, at) = snapshot_fields(&commit);
+    write_private_state(
+        workdir,
+        &CloneState {
+            record: record.clone(),
+            linked: true,
+            base: Some(commit.id()),
+            depth: Some(depth),
+            pinned: false,
+            snapshot_subject: subject,
+            snapshot_at: at,
+        },
+    )
+    .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    Ok(())
+}
+
+/// Store a history depth on a linked clone.
+///
+/// This function does not fetch and does not rewrite commits. The History tab
+/// writes `.git/shallow` before it records a lower limit. The pin, the
+/// snapshot, and the files stay. `depth` `None` drops the key. A full history
+/// may become a limit. A linked clone is required.
+pub(crate) fn record_history_depth(workdir: &Path, depth: Option<u64>) -> Result<(), git2::Error> {
+    crate::git::with_worktree_operation(workdir, "record clone state", || {
+        let mut state = read_clone_state_checked(workdir)?
+            .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+        if !state.linked {
+            return Err(git2::Error::from_str("not a linked clone"));
+        }
+        state.depth = depth;
+        write_private_state(workdir, &state)
+            .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        Ok(())
+    })
+}
+
+/// Store a raised history depth. The pin, the snapshot, and the files stay.
+///
+/// `depth` `None` drops the key. A full history, and a depth that would
+/// shrink, are refused.
+pub(crate) fn store_history_depth(workdir: &Path, depth: Option<u64>) -> Result<(), git2::Error> {
+    crate::git::with_worktree_operation(workdir, "record clone state", || {
+        let mut state = read_clone_state_checked(workdir)?
+            .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+        if !state.linked {
+            return Err(git2::Error::from_str("not a linked clone"));
+        }
+        match (state.depth, depth) {
+            (None, _) => {
+                return Err(git2::Error::from_str(
+                    "this clone already has its full history",
+                ));
+            }
+            (Some(have), Some(want)) if want < have => {
+                return Err(git2::Error::from_str("history depth cannot shrink"));
+            }
+            _ => {}
+        }
+        state.depth = depth;
+        write_private_state(workdir, &state)
+            .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        Ok(())
+    })
+}
+
+/// Record the commit a confirmed snapshot date just checked out.
+///
+/// `pinned` is true when that commit is not the advertised tip. A stored
+/// `depth` stays the same number. The subject and time follow the commit
+/// when a depth is stored or the commit is pinned.
+pub(crate) fn record_chosen_snapshot(workdir: &Path, pinned: bool) -> Result<(), git2::Error> {
+    crate::git::with_worktree_operation(workdir, "record clone state", || {
+        let mut state = read_clone_state_checked(workdir)?
+            .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+        if !state.linked {
+            return Err(git2::Error::from_str("not a linked clone"));
+        }
+        let repo = git2::Repository::open(workdir)?;
+        let commit = repo
+            .head()
+            .and_then(|head| head.peel_to_commit())
+            .map_err(|_| git2::Error::from_str("clone has no snapshot commit"))?;
+        let (subject, at) = snapshot_fields(&commit);
+        state.base = Some(commit.id());
+        state.pinned = pinned;
+        if state.depth.is_some() || pinned {
+            state.snapshot_subject = subject;
+            state.snapshot_at = at;
+        } else {
+            state.snapshot_subject = None;
+            state.snapshot_at = None;
+        }
+        write_private_state(workdir, &state)
+            .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        Ok(())
+    })
+}
+
+/// Record the tip a confirmed source update just stored.
+///
+/// `pinned` clears. A stored `depth` stays the same number. The snapshot
+/// subject and time follow that tip only when a depth is stored.
+pub(crate) fn note_fetched_tip(state: &mut CloneState, commit: &git2::Commit<'_>) {
+    state.base = Some(commit.id());
+    state.pinned = false;
+    if state.depth.is_some() {
+        state.snapshot_subject = commit
+            .summary()
+            .filter(|text| snapshot_subject_ok(text))
+            .map(str::to_string);
+        state.snapshot_at = snapshot_stamp(commit.time());
+    }
 }
 
 /// Detach the source link and remove remotes pointing at the source.

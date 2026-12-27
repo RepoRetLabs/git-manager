@@ -726,6 +726,8 @@ mod tests {
             .archive_freshness_gen
             .set(reload.archive_freshness_gen.get().wrapping_add(1));
         reload.archive_freshness_pending.set(false);
+        super::super::library_picker::cancel_catalog_sync(reload);
+        super::super::github_home::cancel_home_sync(reload);
         reload
             .github_catalog_sync_gen
             .set(reload.github_catalog_sync_gen.get().saturating_add(1));

@@ -547,6 +547,20 @@ pub fn needs_work_hint(path: &Path) -> Option<NeedsWorkHint> {
         .map(|status| library_work_hint(path, &status))
 }
 
+/// A path counts toward commit chrome. On a linked clone, a file absent from
+/// the source snapshot does not. `owned` is `None` for every other repository.
+#[must_use]
+pub fn entry_counts_as_commit(
+    path: &str,
+    renamed_from: Option<&str>,
+    owned: Option<&std::collections::BTreeSet<String>>,
+) -> bool {
+    let Some(owned) = owned else {
+        return true;
+    };
+    owned.contains(path) || renamed_from.is_some_and(|from| owned.contains(from))
+}
+
 /// Work-state icon for one already loaded status.
 ///
 /// Local-only paths on a linked clone are omitted. An ordinary repository,
@@ -567,6 +581,27 @@ pub fn library_work_hint(path: &Path, status: &git::WorktreeStatus) -> NeedsWork
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn local_only_paths_do_not_count_as_commits() {
+        let mut owned = std::collections::BTreeSet::new();
+        owned.insert("src/app.rs".to_string());
+        assert!(entry_counts_as_commit("src/app.rs", None, Some(&owned)));
+        assert!(entry_counts_as_commit(
+            "src/app-new.rs",
+            Some("src/app.rs"),
+            Some(&owned)
+        ));
+        assert!(
+            !entry_counts_as_commit("crates/gpu/tests/it/fallback.rs", None, Some(&owned)),
+            "a file absent from the source snapshot is not a commit"
+        );
+        assert!(entry_counts_as_commit(
+            "crates/gpu/tests/it/fallback.rs",
+            None,
+            None
+        ));
+    }
 
     fn unique_dir() -> PathBuf {
         std::env::temp_dir().join(format!(

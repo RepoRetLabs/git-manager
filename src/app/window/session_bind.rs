@@ -576,6 +576,16 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     }
     wire_repo_tree(reload);
     super::branch_review::bind_branch_review(reload);
+    super::history_list::bind_history_depth(reload);
+    {
+        let clock = reload.clone();
+        reload.history_snapshot.connect_clicked(move |_| {
+            let Some(path) = clock.opened_repo.borrow().clone() else {
+                return;
+            };
+            super::snapshot_calendar::present_snapshot_calendar(&clock, &path);
+        });
+    }
     reload.show_changes.connect_activate(clone!(
         #[strong]
         reload,
@@ -1369,6 +1379,20 @@ pub(crate) fn wire_window(
             }
         ));
         window.add_action(&detach_source);
+    }
+    {
+        let choose_snapshot = gio::SimpleAction::new("choose-snapshot-date", None);
+        choose_snapshot.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                let Some(path) = repo_action_target(&reload) else {
+                    return;
+                };
+                super::snapshot_calendar::present_snapshot_calendar(&reload, &path);
+            }
+        ));
+        window.add_action(&choose_snapshot);
     }
     {
         let restore_link = gio::SimpleAction::new("restore-github-link", None);

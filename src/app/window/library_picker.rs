@@ -4,7 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -305,6 +306,7 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
 }
 
 const CLONE_LINK_ROW_NAME: &str = "clone-link-menu-row";
+const CLONE_SNAPSHOT_ROW_NAME: &str = "clone-snapshot-menu-row";
 const CLONE_LINK_SEP_NAME: &str = "clone-link-menu-sep";
 
 pub(crate) fn sync_clone_link_menu(icon_menu: &gtk::MenuButton, path: Option<&Path>) {
@@ -318,7 +320,10 @@ pub(crate) fn sync_clone_link_menu(icon_menu: &gtk::MenuButton, path: Option<&Pa
     while let Some(child) = node {
         node = child.next_sibling();
         let name = child.widget_name();
-        if name == CLONE_LINK_ROW_NAME || name == CLONE_LINK_SEP_NAME {
+        if name == CLONE_LINK_ROW_NAME
+            || name == CLONE_SNAPSHOT_ROW_NAME
+            || name == CLONE_LINK_SEP_NAME
+        {
             rows.remove(&child);
         }
     }
@@ -344,6 +349,19 @@ pub(crate) fn sync_clone_link_menu(icon_menu: &gtk::MenuButton, path: Option<&Pa
     sep.set_widget_name(CLONE_LINK_SEP_NAME);
     rows.prepend(&sep);
     rows.prepend(&row);
+    if state.linked {
+        let snapshot = repo_icon_menu_row(
+            &popover,
+            "Choose Snapshot Date",
+            "win.choose-snapshot-date",
+            "preferences-system-time-symbolic",
+        );
+        snapshot.set_widget_name(CLONE_SNAPSHOT_ROW_NAME);
+        snapshot.set_tooltip_text(Some(
+            "Lock the files to a commit date. The latest commit keeps following updates.",
+        ));
+        rows.prepend(&snapshot);
+    }
 }
 
 #[must_use]
@@ -672,6 +690,7 @@ fn close_listed_repo_session(reload: &HistoryReload, path: &Path) {
         request_leave_editor(reload, PendingLeave::CloseRepo);
         return;
     }
+    cancel_pull_check_for_path(reload, path);
     forget_repo_session(reload, path);
     sync_library_open_sessions(reload);
 }
@@ -1131,7 +1150,14 @@ pub(crate) fn sync_github_catalog_chrome(reload: &HistoryReload, signed_in: bool
 pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {
     let remotes = reload.github_repos.borrow().clone();
     for (path, mark) in reload.library_github_marks.borrow().iter() {
-        let snap = library::cache::load_library_row_cache(path);
+        let mut snap = library::cache::load_library_row_cache(path);
+        if crate::worktree::clone_record::read_clone_state(path)
+            .is_some_and(|state| state.linked && state.pinned)
+        {
+            if let Some(snap) = snap.as_mut() {
+                snap.upstream_behind = None;
+            }
+        }
         paint_library_github_mark(mark, snap.as_ref(), &remotes);
     }
     for (path, icon) in reload.library_hints.borrow().iter() {
@@ -1223,7 +1249,8 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         .borrow()
         .get(&path)
         .copied();
-    let Ok(class) = super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog)
+    let Ok(class) =
+        super::repo_facts::classify_repo_sync(&path, head, &login, &cache, catalog, None)
     else {
         return;
     };
@@ -3063,7 +3090,8 @@ pub(crate) fn fill_github_catalog_rows(
             let head = status
                 .as_ref()
                 .map(super::repo_facts::RepoHeadFacts::from_status);
-            let class = super::repo_facts::classify_repo_sync(path, head, &login, &[], None).ok();
+            let class =
+                super::repo_facts::classify_repo_sync(path, head, &login, &[], None, None).ok();
             if let Some(class) = class.as_ref() {
                 let checked = reload.github_catalog_sync_checked.borrow().contains(path);
                 if !checked {
@@ -4538,6 +4566,45 @@ pub(crate) fn paint_catalog_pull_push_if_open(reload: &HistoryReload, _path: &Pa
     super::center_panel::paint_center_selection(reload);
 }
 
+/// Stop every in-flight catalog pull count.
+pub(crate) fn cancel_catalog_sync(reload: &HistoryReload) {
+    if let Some(flag) = reload.github_catalog_sync_cancel.borrow().as_ref() {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Stop the catalog pull count when it is for `path`.
+pub(crate) fn cancel_catalog_sync_for_path(reload: &HistoryReload, path: &Path) {
+    let matches = reload
+        .github_catalog_sync_inflight
+        .borrow()
+        .as_ref()
+        .is_some_and(|inflight| catalog_same_path(inflight, path));
+    if matches {
+        cancel_catalog_sync(reload);
+    }
+}
+
+/// Stop pull counting and history for a repository that closed or was removed.
+pub(crate) fn cancel_pull_check_for_path(reload: &HistoryReload, path: &Path) {
+    cancel_catalog_sync_for_path(reload, path);
+    let open = reload.opened_repo.borrow().clone();
+    if open
+        .as_ref()
+        .is_some_and(|open| catalog_same_path(open, path))
+    {
+        super::github_home::cancel_home_sync(reload);
+        super::history_list::cancel_history_walk(reload);
+    }
+}
+
+fn arm_catalog_sync(reload: &HistoryReload) -> Arc<AtomicBool> {
+    cancel_catalog_sync(reload);
+    let flag = Arc::new(AtomicBool::new(false));
+    *reload.github_catalog_sync_cancel.borrow_mut() = Some(Arc::clone(&flag));
+    flag
+}
+
 pub(crate) fn request_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
     if crate::worktree::clone_record::read_clone_state(path).is_some_and(|s| !s.linked) {
         return;
@@ -4580,6 +4647,7 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
     let gen = reload.github_catalog_sync_gen.get().saturating_add(1);
     reload.github_catalog_sync_gen.set(gen);
     *reload.github_catalog_sync_inflight.borrow_mut() = Some(path.clone());
+    let cancel = arm_catalog_sync(reload);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = (|| {
@@ -4593,14 +4661,22 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
                 })
                 .unwrap_or_default();
             let facts = if is_linked_clone {
-                git::catalog_sync_facts_counted(&path, None).map_err(|err| err.to_string())?
+                git::catalog_sync_facts_for_path_stoppable(&path, None, Some(&cancel))
+                    .map_err(|err| err.to_string())?
             } else {
                 run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                    git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
+                    git::catalog_sync_facts_for_path_stoppable(&path, auth, Some(&cancel))
+                        .map_err(|err| err.to_string())
                 })
                 .map_err(|err| github_https_failure_text(&err))?
             };
-            let snapshot = super::center_panel::snapshot_from_path(&path, &login, &repos, facts)?;
+            let snapshot = super::center_panel::snapshot_from_path(
+                &path,
+                &login,
+                &repos,
+                facts,
+                Some(&cancel),
+            )?;
             Ok((facts, snapshot))
         })();
         let _ = tx.send((path, result));
@@ -4658,6 +4734,8 @@ pub(crate) fn activate_github_refresh(reload: &HistoryReload) {
 /// Repository Center Refresh. Re-check the open worktree and the clone on screen.
 /// Does not `ls-remote` every catalog row.
 pub(crate) fn refresh_github_remote_status(reload: &HistoryReload) {
+    cancel_catalog_sync(reload);
+    super::github_home::cancel_home_sync(reload);
     reload.github_home.sync_checked_path.borrow_mut().take();
     reload.github_catalog_sync_checked.borrow_mut().clear();
     let gen = reload.github_catalog_sync_gen.get().saturating_add(1);
@@ -4710,9 +4788,12 @@ fn apply_github_catalog_sync_check(
                 .insert(path.clone(), snapshot);
             super::center_row_status::paint_facts_for(reload, &path);
         }
+        Err(err) if github::github_git_error_is_cancelled(&err) => {}
         Err(err) => {
-            if crate::worktree::clone_record::read_clone_state(&path)
-                .is_some_and(|state| state.linked)
+            if path.is_dir()
+                && crate::worktree::clone_record::read_clone_state(&path)
+                    .is_some_and(|state| state.linked)
+                && github::github_clone_source_is_unreachable(&err)
             {
                 reload
                     .github_unreachable_clones
@@ -8406,10 +8487,17 @@ mod tests {
             .downcast::<gtk::Box>()
             .expect("box");
         let first = rows.first_child().expect("first row");
-        assert_eq!(first.widget_name().as_str(), super::CLONE_LINK_ROW_NAME);
-        let first_btn = first.downcast::<gtk::Button>().expect("button");
+        assert_eq!(first.widget_name().as_str(), super::CLONE_SNAPSHOT_ROW_NAME);
+        let snapshot = first.downcast::<gtk::Button>().expect("button");
         assert_eq!(
-            first_btn.action_name().as_deref(),
+            snapshot.action_name().as_deref(),
+            Some("win.choose-snapshot-date")
+        );
+        let detach = snapshot.next_sibling().expect("detach row");
+        assert_eq!(detach.widget_name().as_str(), super::CLONE_LINK_ROW_NAME);
+        let detach = detach.downcast::<gtk::Button>().expect("detach");
+        assert_eq!(
+            detach.action_name().as_deref(),
             Some("win.detach-github-source")
         );
         assert!(
@@ -8477,6 +8565,131 @@ mod tests {
             Some("This repository mirrors github.com/rust-lang/cargo, so it can't push. Detach it to push your own changes.")
         );
         close_github_catalog(&reload);
+        window.set_visible(false);
+    }
+
+    fn detach_dialog(window: &gtk::Widget) -> Option<adw::AlertDialog> {
+        fn walk(widget: &gtk::Widget) -> Option<adw::AlertDialog> {
+            if let Ok(dialog) = widget.clone().downcast::<adw::AlertDialog>() {
+                if dialog.heading().as_deref() == Some("Detach from GitHub source?") {
+                    return Some(dialog);
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                if let Some(found) = walk(&widget) {
+                    return Some(found);
+                }
+                child = widget.next_sibling();
+            }
+            None
+        }
+        walk(window)
+    }
+
+    fn answer_detach(dialog: &adw::AlertDialog, response: &str) {
+        use gtk::glib::object::ObjectExt;
+
+        dialog.emit_by_name::<()>("response", &[&response]);
+        dialog.force_close();
+    }
+
+    #[gtk::test]
+    fn detach_dialog_leaves_depth_and_cancel_does_not_write() {
+        let _windows = crate::test_support::window_permit();
+        let reload = super::super::center_open::test_reload();
+        let dir = tempfile::tempdir().expect("temp");
+        let work = dir.path().join("app");
+        init_worktree(&work);
+        {
+            let repo = git2::Repository::open(&work).expect("repo");
+            std::fs::write(work.join("note.txt"), "snap\n").expect("note");
+            let mut index = repo.index().expect("index");
+            index
+                .add_path(std::path::Path::new("note.txt"))
+                .expect("add");
+            index.write().expect("write");
+            let tree = repo
+                .find_tree(index.write_tree().expect("tree"))
+                .expect("tree");
+            let sig = git2::Signature::now("Source", "test@example.invalid").expect("signature");
+            repo.commit(Some("HEAD"), &sig, &sig, "snap", &tree, &[])
+                .expect("commit");
+        }
+        let source = github::GithubRepoRef {
+            owner: "acme".to_string(),
+            name: "app".to_string(),
+        };
+        let record = crate::worktree::clone_record::CloneRecord {
+            source,
+            about: None,
+            stars: None,
+        };
+        crate::worktree::clone_record::record_pinned_clone(&work, &record, Some(5)).expect("pin");
+        let before = crate::worktree::clone_record::read_clone_state(&work).expect("before");
+        let window = show_test_window(&reload);
+
+        super::present_detach_source_dialog(&reload, &work);
+        pump_until("detach dialog is up", || {
+            detach_dialog(window.upcast_ref()).is_some()
+        });
+        let dialog = detach_dialog(window.upcast_ref()).expect("dialog");
+        assert_eq!(dialog.default_response().as_deref(), Some("detach"));
+        assert_eq!(dialog.close_response().as_str(), "cancel");
+        assert_eq!(dialog.response_label("detach").as_str(), "Detach");
+        assert!(dialog.extra_child().is_none(), "depth stays on History");
+        answer_detach(&dialog, "cancel");
+        pump_until("cancel closes the dialog", || {
+            detach_dialog(window.upcast_ref()).is_none()
+        });
+        let state = crate::worktree::clone_record::read_clone_state(&work).expect("cancelled");
+        assert!(state.linked);
+        assert!(state.pinned);
+        assert_eq!(state.depth, Some(5));
+        assert_eq!(state.base, before.base);
+        assert_eq!(state.snapshot_subject, before.snapshot_subject);
+        assert_eq!(state.snapshot_at, before.snapshot_at);
+
+        super::present_detach_source_dialog(&reload, &work);
+        pump_until("detach dialog is up for detach", || {
+            detach_dialog(window.upcast_ref()).is_some()
+        });
+        let dialog = detach_dialog(window.upcast_ref()).expect("dialog");
+        answer_detach(&dialog, "detach");
+        pump_until("detach closes the dialog", || {
+            detach_dialog(window.upcast_ref()).is_none()
+        });
+        let state = crate::worktree::clone_record::read_clone_state(&work).expect("detached");
+        assert!(!state.linked);
+        assert!(state.pinned);
+        assert_eq!(state.depth, Some(5), "detach leaves the stored depth");
+        assert_eq!(state.base, before.base);
+        assert_eq!(
+            std::fs::read_to_string(work.join("note.txt")).expect("file"),
+            "snap\n"
+        );
+
+        super::execute_restore_link(&reload, &work);
+        let state = crate::worktree::clone_record::read_clone_state(&work).expect("restored");
+        assert!(state.linked);
+        assert!(state.pinned);
+        assert_eq!(state.depth, Some(5));
+        assert_eq!(state.base, before.base);
+        assert_eq!(state.snapshot_subject, before.snapshot_subject);
+        assert_eq!(state.snapshot_at, before.snapshot_at);
+
+        crate::worktree::clone_record::record_history_depth(&work, None).expect("full");
+        super::present_detach_source_dialog(&reload, &work);
+        pump_until("full history dialog", || {
+            detach_dialog(window.upcast_ref()).is_some()
+        });
+        let dialog = detach_dialog(window.upcast_ref()).expect("all dialog");
+        assert!(dialog.extra_child().is_none());
+        answer_detach(&dialog, "cancel");
+        let state = crate::worktree::clone_record::read_clone_state(&work).expect("still full");
+        assert!(state.linked);
+        assert_eq!(state.depth, None);
+        assert!(state.pinned);
         window.set_visible(false);
     }
 

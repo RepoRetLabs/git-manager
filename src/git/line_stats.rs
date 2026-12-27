@@ -94,6 +94,26 @@ pub fn edit_age(now: i64, edited: i64) -> String {
     format!("{days} days ago")
 }
 
+/// Last commit label with an empty patch. Does not diff the worktree.
+///
+/// Used when no path counts as a commit, including a linked clone whose only
+/// extra file is local. An empty [`worktree_review`] path list diffs every file.
+pub fn worktree_head_review(root: &Path) -> Result<WorktreeReview, git2::Error> {
+    let repo = open_repository(root)?;
+    let (time_seconds, commit_id, short_id, subject) = head_label(&repo)?;
+    Ok(WorktreeReview {
+        added: 0,
+        deleted: 0,
+        conflicts: 0,
+        time_seconds,
+        commit_id,
+        short_id,
+        subject,
+        files: Vec::new(),
+        diff_text: String::new(),
+    })
+}
+
 /// Worktree against the last commit: one row per path, plus the clipboard patch.
 /// Conflicted paths are counted and omitted from the rows.
 pub fn worktree_review(

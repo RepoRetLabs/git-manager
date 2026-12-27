@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes, including explore rows moved off the workboard. Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.47"
+version: "1.0.49"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-12-21"
+last_updated: "2026-12-25"
 ---
 
 # docs/research/
@@ -36,6 +36,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 |------|----------|
 | [branch-total-popover/](./branch-total-popover/README.md) | Picture of the title-bar total panel, newest file first, with Copy at the top right |
 | [core-host-architecture/](./core-host-architecture/README.md) | Core, host, and payload map already used as repo structure |
+| [github-create-push-conflict.md](./github-create-push-conflict.md) | GitHub-versus-local merges, and a notice before create when the owner and repository name both change |
 | [window-height-on-open.md](./window-height-on-open.md) | Why the main window grows a few pixels after a repository opens |
 | [repository-search-presentation.md](./repository-search-presentation.md) | Earlier sheet recommendation. Superseded by repository-search-enhancement.md |
 | [repository-search-enhancement.md](./repository-search-enhancement.md) | Implementor reference: Files parameter cover, fixed preview split, locked values |
@@ -54,6 +55,8 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.49 | The merge-conflict note also covers a notice before create when the owner and repository name both change (2026-12-25) |
+| 1.0.48 | Index the GitHub and local merge-conflict note (2026-12-25) |
 | 1.0.47 | The Debian architecture draft was authorized and copied to the root. The research copy is removed (2026-12-21) |
 | 1.0.46 | Index the Debian root-architecture draft (2026-12-21) |
 | 1.0.45 | stability-v1 is archived. Assessment A stays evidence, not an open program (2026-12-15) |

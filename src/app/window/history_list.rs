@@ -1,9 +1,16 @@
 //! history list helpers for the window shell.
+//!
+//! A linked clone shows the commit-history dropdown under the list.
+//! A higher step fetches parents. A lower step asks, then hides commits
+//! outside the new limit. The files and the pin stay. The clock opens the
+//! snapshot calendar.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -87,15 +94,36 @@ pub(crate) fn fetch_commit_page(
     path: &Path,
     branch: Option<&str>,
     after: Option<&str>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<git::CommitWalkPage, String> {
     match branch {
+        None => git::load_commits_page_stoppable(path, after, HISTORY_PAGE_SIZE, cancel),
         Some(name) if name == VIEW_ALL_LABEL => {
-            git::load_all_branch_commits_page(path, after, HISTORY_PAGE_SIZE)
+            git::load_all_branch_commits_page_stoppable(path, after, HISTORY_PAGE_SIZE, cancel)
         }
-        Some(name) => git::load_commits_for_branch_page(path, name, after, HISTORY_PAGE_SIZE),
-        None => git::load_commits_page(path, after, HISTORY_PAGE_SIZE),
+        Some(name) => git::load_commits_for_branch_page_stoppable(
+            path,
+            name,
+            after,
+            HISTORY_PAGE_SIZE,
+            cancel,
+        ),
     }
     .map_err(|err| err.to_string())
+}
+
+/// Stop the history walk that is already running.
+pub(crate) fn cancel_history_walk(reload: &HistoryReload) {
+    if let Some(flag) = reload.history_cancel.borrow().as_ref() {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+fn arm_history_walk(reload: &HistoryReload) -> Arc<AtomicBool> {
+    cancel_history_walk(reload);
+    let flag = Arc::new(AtomicBool::new(false));
+    *reload.history_cancel.borrow_mut() = Some(Arc::clone(&flag));
+    flag
 }
 
 #[must_use]
@@ -135,7 +163,20 @@ pub(crate) fn history_oids_match_prefix(
             .all(|(left, right)| left.id == right.id)
 }
 
+/// Keep the rows on screen only when this page is the same prefix and more
+/// commits may still follow. A finished page that is shorter removed commits,
+/// including a drop from any step to 0, so the list has to be rebuilt.
+#[must_use]
+pub(crate) fn history_refresh_keeps_rows(
+    stored: &[git::CommitInfo],
+    incoming: &[git::CommitInfo],
+    exhausted: bool,
+) -> bool {
+    history_oids_match_prefix(stored, incoming) && !(exhausted && incoming.len() < stored.len())
+}
+
 pub(crate) fn request_history_refresh(reload: &HistoryReload) {
+    cancel_history_walk(reload);
     reload
         .history_gen
         .set(reload.history_gen.get().wrapping_add(1));
@@ -146,6 +187,7 @@ pub(crate) fn request_history_refresh(reload: &HistoryReload) {
 
 pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>, reset: bool) {
     if reset {
+        cancel_history_walk(reload);
         reload
             .history_gen
             .set(reload.history_gen.get().wrapping_add(1));
@@ -163,8 +205,9 @@ pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>
     reload.history_inflight.set(true);
     super::arm_history_drain(reload);
     let tx = reload.history_tx.clone();
+    let cancel = arm_history_walk(reload);
     std::thread::spawn(move || {
-        let result = fetch_commit_page(&path, branch.as_deref(), after.as_deref());
+        let result = fetch_commit_page(&path, branch.as_deref(), after.as_deref(), Some(&cancel));
         let _ = tx.send(HistoryPageEvent { gen, after, result });
     });
 }
@@ -189,7 +232,11 @@ pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPag
                 return;
             };
             if event.after.is_none() {
-                let skip = history_oids_match_prefix(&reload.stored.borrow(), &page.commits);
+                let skip = history_refresh_keeps_rows(
+                    &reload.stored.borrow(),
+                    &page.commits,
+                    page.exhausted,
+                );
                 if skip {
                     reload.history_ready.set(true);
                 } else {
@@ -212,6 +259,9 @@ pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPag
             maybe_request_history_more(reload);
         }
         Err(err) => {
+            if crate::github::github_git_error_is_cancelled(&err) {
+                return;
+            }
             if event.after.is_none() {
                 reload.history_ready.set(false);
             }
@@ -326,6 +376,215 @@ pub(crate) fn dropdown_branch_name(dropdown: &gtk::DropDown) -> Option<String> {
         .selected_item()
         .and_then(|item| item.downcast::<gtk::StringObject>().ok())
         .map(|item| item.string().as_str().to_string())
+}
+
+/// How many earlier commits the dropdown keeps.
+pub(crate) const HISTORY_DEPTH_TIP: &str =
+    "How many earlier commits to keep. Higher pulls from GitHub. Lower hides older ones.";
+
+/// Commit history under the list. Hidden until a linked clone is open.
+#[must_use]
+pub(crate) fn history_depth_control() -> (gtk::Box, gtk::DropDown, gtk::Button) {
+    let dropdown = gtk::DropDown::from_strings(clone_panel::HISTORY_DEPTH_LABELS);
+    dropdown.set_widget_name("history-depth");
+    dropdown.set_tooltip_text(Some(HISTORY_DEPTH_TIP));
+    dropdown.update_property(&[gtk::accessible::Property::Label(HISTORY_DEPTH_TIP)]);
+    dropdown.set_visible(false);
+    let label = gtk::Label::builder()
+        .label("Commit history")
+        .css_classes(["dim-label"])
+        .valign(gtk::Align::Center)
+        .focusable(false)
+        .selectable(false)
+        .build();
+    let clock = gtk::Button::from_icon_name("preferences-system-time-symbolic");
+    clock.set_widget_name("history-snapshot");
+    clock.set_tooltip_text(Some("Choose a snapshot date"));
+    clock.update_property(&[gtk::accessible::Property::Label("Choose a snapshot date")]);
+    clock.set_visible(false);
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .halign(gtk::Align::Center)
+        .margin_top(8)
+        .margin_bottom(8)
+        .visible(false)
+        .build();
+    row.append(&label);
+    row.append(&dropdown);
+    row.append(&clock);
+    (row, dropdown, clock)
+}
+
+/// Show the dropdown for every linked clone, including a full history.
+pub(crate) fn sync_history_depth(reload: &HistoryReload) {
+    let state = reload
+        .opened_repo
+        .borrow()
+        .as_deref()
+        .and_then(crate::worktree::clone_record::read_clone_state);
+    let show = state.as_ref().is_some_and(|state| state.linked);
+    let busy = reload.history_depth_busy.get() || reload.history_snapshot_busy.get();
+    let prompt = reload.history_depth_prompt.get();
+    reload.history_depth.set_visible(show);
+    reload.history_snapshot.set_visible(show);
+    let locked = state.as_ref().is_some_and(|state| state.pinned);
+    if locked {
+        reload
+            .history_snapshot
+            .add_css_class("history-snapshot-locked");
+        reload
+            .history_snapshot
+            .set_tooltip_text(Some("Snapshot date is locked"));
+    } else {
+        reload
+            .history_snapshot
+            .remove_css_class("history-snapshot-locked");
+        reload
+            .history_snapshot
+            .set_tooltip_text(Some("Choose a snapshot date"));
+    }
+    reload
+        .history_snapshot
+        .set_sensitive(show && !busy && !prompt);
+    if let Some(parent) = reload.history_depth.parent() {
+        parent.set_visible(show);
+    }
+    reload.history_depth.set_sensitive(show && !busy && !prompt);
+    if show && !busy && !prompt {
+        let index = clone_panel::history_depth_index(state.and_then(|state| state.depth));
+        if reload.history_depth.selected() != index {
+            reload.history_depth_hold.set(true);
+            reload.history_depth.set_selected(index);
+            reload.history_depth_hold.set(false);
+        }
+    }
+}
+
+pub(crate) fn bind_history_depth(reload: &HistoryReload) {
+    let target = reload.clone();
+    reload
+        .history_depth
+        .connect_selected_notify(move |dropdown| {
+            if target.history_depth_hold.get()
+                || target.history_depth_busy.get()
+                || target.history_depth_prompt.get()
+                || !dropdown.is_sensitive()
+            {
+                return;
+            }
+            let Some(path) = target.opened_repo.borrow().clone() else {
+                return;
+            };
+            let Some(state) = crate::worktree::clone_record::read_clone_state(&path) else {
+                return;
+            };
+            if !state.linked {
+                return;
+            }
+            let choice = clone_panel::history_depth_choice(dropdown.selected());
+            if choice == state.depth {
+                return;
+            }
+            if history_depth_is_raise(state.depth, choice) {
+                start_history_depth(&target, path, choice);
+                return;
+            }
+            let Some(depth) = choice else {
+                return;
+            };
+            let previous = clone_panel::history_depth_index(state.depth);
+            present_shorten_history(&target, path, depth, previous);
+        });
+}
+
+fn history_depth_is_raise(have: Option<u64>, want: Option<u64>) -> bool {
+    match (have, want) {
+        (Some(have), Some(want)) => want > have,
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+fn present_shorten_history(reload: &HistoryReload, path: PathBuf, depth: u64, previous: u32) {
+    reload.history_depth_prompt.set(true);
+    reload.history_depth.set_sensitive(false);
+    let dialog = build_shorten_history_dialog(depth);
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                reload.history_depth_prompt.set(false);
+                if response == "remove" {
+                    start_history_depth(&reload, path.clone(), Some(depth));
+                    return;
+                }
+                reload.history_depth_hold.set(true);
+                reload.history_depth.set_selected(previous);
+                reload.history_depth_hold.set(false);
+                sync_history_depth(&reload);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+/// Ask before a lower step hides commits. Enter stays on Cancel.
+#[must_use]
+pub(crate) fn build_shorten_history_dialog(depth: u64) -> adw::AlertDialog {
+    let body = if depth == 0 {
+        "Keep only the current snapshot? Earlier commits stored on this computer will be removed. \
+         The files do not change. You can load those commits again from GitHub."
+            .to_string()
+    } else {
+        format!(
+            "Keep this snapshot and {depth} earlier commits? Older commits already stored will be removed. \
+             The files do not change. You can load those commits again from GitHub."
+        )
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Remove earlier commits?")
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("remove", "Remove");
+    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    super::confirm_keys::apply_confirm_keys(&dialog, super::confirm_keys::ConfirmDefault::Cancel);
+    dialog
+}
+
+fn start_history_depth(reload: &HistoryReload, path: PathBuf, depth: Option<u64>) {
+    reload.history_depth_busy.set(true);
+    reload.history_depth.set_sensitive(false);
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let fetch_path = path.clone();
+    std::thread::spawn(move || {
+        let result = git::apply_history_depth(&fetch_path, depth).map_err(|err| err.to_string());
+        let _ = tx.send(result);
+    });
+    let target = reload.clone();
+    glib::timeout_add_local(Duration::from_millis(20), move || {
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("the load stopped".to_string()),
+        };
+        target.history_depth_busy.set(false);
+        if target.opened_repo.borrow().as_deref() == Some(path.as_path()) {
+            match result {
+                Ok(()) => request_history_refresh(&target),
+                Err(err) => {
+                    target.post_toast(adw::Toast::new(&format!(
+                        "Could not set history depth: {err}"
+                    )));
+                }
+            }
+        }
+        sync_history_depth(&target);
+        glib::ControlFlow::Break
+    });
 }
 
 pub(crate) fn ensure_history_rows(reload: &HistoryReload) {
@@ -1551,12 +1810,14 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use gtk::prelude::{Cast, WidgetExt};
+
     use super::{
         history_allocated_extra, history_commit_scroll_y, history_concat_page,
         history_expander_subtitle, history_first_visible_anchored, history_first_visible_index,
         history_first_visible_with_open, history_oids_match_prefix, history_page_is_current,
-        history_reveal_scroll_px, history_reveal_step, history_span_px, history_viewport_covers,
-        history_window_range, HistoryOpenExtent, HistoryRevealStep,
+        history_refresh_keeps_rows, history_reveal_scroll_px, history_reveal_step, history_span_px,
+        history_viewport_covers, history_window_range, HistoryOpenExtent, HistoryRevealStep,
     };
     use crate::git;
 
@@ -1810,5 +2071,374 @@ mod tests {
             std::slice::from_ref(&b)
         ));
         assert!(!history_oids_match_prefix(&[], std::slice::from_ref(&a)));
+        assert!(history_refresh_keeps_rows(
+            &stored,
+            std::slice::from_ref(&a),
+            false
+        ));
+        assert!(
+            !history_refresh_keeps_rows(&stored, std::slice::from_ref(&a), true),
+            "a finished shorter page removes the commits past the new depth"
+        );
+        assert!(history_refresh_keeps_rows(&stored, &stored, true));
+    }
+
+    #[gtk::test]
+    fn history_depth_raise_appends_parents_and_leaves_the_files() {
+        use gtk::glib::object::ObjectExt;
+
+        let _windows = crate::test_support::window_permit();
+        let src = tempfile::tempdir().expect("src");
+        let source = src.path().join("src");
+        let repo = git2::Repository::init(&source).expect("init");
+        let mut parent = None;
+        let mut tip = None;
+        for index in 0..8 {
+            let content = format!("c{index}\n");
+            std::fs::write(source.join("note.txt"), &content).expect("note");
+            let mut index_file = repo.index().expect("index");
+            index_file
+                .add_path(std::path::Path::new("note.txt"))
+                .expect("add");
+            index_file.write().expect("index write");
+            let tree = repo
+                .find_tree(index_file.write_tree().expect("tree"))
+                .expect("tree");
+            let sig = git2::Signature::new(
+                "A",
+                "a@example.test",
+                &git2::Time::new(1_000_000_000 + i64::from(index) * 60, 0),
+            )
+            .expect("sig");
+            let parents: Vec<git2::Commit> = parent
+                .map(|oid| repo.find_commit(oid).expect("parent"))
+                .into_iter()
+                .collect();
+            let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
+            tip = Some(
+                repo.commit(Some("HEAD"), &sig, &sig, "c", &tree, &parent_refs)
+                    .expect("commit"),
+            );
+            parent = tip;
+        }
+        {
+            let mut config = repo.config().expect("config");
+            config
+                .set_bool("uploadpack.allowReachableSHA1InWant", true)
+                .expect("reachable");
+            config
+                .set_bool("uploadpack.allowTipSHA1InWant", true)
+                .expect("tip");
+        }
+        drop(repo);
+        let (port, _daemon) = serve_chain(src.path());
+        let url = format!("git://127.0.0.1:{port}/src");
+        let dest_dir = tempfile::tempdir().expect("dest");
+        let dest = dest_dir.path().join("clone");
+        crate::git::clone_public_limited(&url, &dest, 0, None, None).expect("clone");
+        crate::worktree::clone_record::record_limited_clone(&dest, &earlier_record(), 0)
+            .expect("record");
+        let tip = tip.expect("tip");
+        let reload = crate::window::center_open::test_reload();
+        open_history(&reload, &dest);
+        crate::test_support::pump_until("one snapshot row", || {
+            reload.history_depth.property::<bool>("visible")
+                && reload.history_depth.selected() == 0
+                && reload.stored.borrow().len() == 1
+        });
+        reload.history_depth.set_selected(1);
+        crate::test_support::pump_until_for(
+            || "five parents".into(),
+            20_000,
+            || {
+                reload.stored.borrow().len() == 6
+                    && crate::worktree::clone_record::read_clone_state(&dest).is_some_and(|state| {
+                        state.depth == Some(5) && state.base == Some(tip) && !state.pinned
+                    })
+            },
+        );
+        assert_eq!(
+            std::fs::read_to_string(dest.join("note.txt")).expect("file"),
+            "c7\n"
+        );
+        assert!(reload.history_depth.property::<bool>("visible"));
+        assert_eq!(reload.history_depth.selected(), 1);
+    }
+
+    #[gtk::test]
+    fn history_depth_shows_for_a_linked_clone_and_hides_for_a_plain_repo() {
+        use gtk::glib::object::ObjectExt;
+        use gtk::prelude::{Cast, WidgetExt};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let limited = tempfile::tempdir().expect("limited");
+        commit_note(limited.path(), "snap\n", "snap");
+        let record = earlier_record();
+        crate::worktree::clone_record::record_limited_clone(limited.path(), &record, 0)
+            .expect("depth 0");
+        open_history(&reload, limited.path());
+        crate::test_support::pump_until("depth 0 row", || {
+            reload.history_depth.property::<bool>("visible")
+                && reload.history_depth.selected() == 0
+                && reload.stored.borrow().len() == 1
+                && reload.stored.borrow()[0].subject == "snap"
+        });
+        let row = reload.history_depth.parent().expect("history row");
+        let caption = row
+            .first_child()
+            .expect("caption")
+            .downcast::<gtk::Label>()
+            .expect("label");
+        assert_eq!(caption.label().as_str(), "Commit history");
+        assert_eq!(
+            reload.history_depth.tooltip_text().as_deref(),
+            Some(super::HISTORY_DEPTH_TIP)
+        );
+        assert!(reload.history_snapshot.property::<bool>("visible"));
+        assert_eq!(
+            reload.history_snapshot.tooltip_text().as_deref(),
+            Some("Choose a snapshot date")
+        );
+        assert!(!reload
+            .history_snapshot
+            .has_css_class("history-snapshot-locked"));
+        crate::window::files_changes::show_branch_line_total(&reload, None);
+        let title = widget_label_texts(reload.branch_diff.upcast_ref());
+        assert!(
+            title.iter().any(|text| text != "Clean"),
+            "a linked clone titles the clean mark with the commit day: {title:?}"
+        );
+        assert!(!widget_shows_class(
+            reload.branch_diff.upcast_ref(),
+            "branch-line-lock"
+        ));
+        crate::worktree::clone_record::record_pinned_clone(limited.path(), &record, Some(0))
+            .expect("pin");
+        super::sync_history_depth(&reload);
+        crate::window::files_changes::show_branch_line_total(&reload, None);
+        assert!(reload
+            .history_snapshot
+            .has_css_class("history-snapshot-locked"));
+        assert_eq!(
+            reload.history_snapshot.tooltip_text().as_deref(),
+            Some("Snapshot date is locked")
+        );
+        assert!(widget_shows_class(
+            reload.branch_diff.upcast_ref(),
+            "branch-line-lock"
+        ));
+
+        let full = tempfile::tempdir().expect("full");
+        commit_note(full.path(), "all\n", "all");
+        crate::worktree::clone_record::record_clone(full.path(), &record).expect("full");
+        open_history(&reload, full.path());
+        crate::test_support::pump_until("full history shows All", || {
+            reload.history_ready.get()
+                && reload
+                    .stored
+                    .borrow()
+                    .first()
+                    .map(|commit| commit.subject.as_str())
+                    == Some("all")
+                && reload.history_depth.property::<bool>("visible")
+                && reload.history_depth.selected() == 6
+        });
+
+        let plain = tempfile::tempdir().expect("plain");
+        commit_note(plain.path(), "local\n", "local");
+        open_history(&reload, plain.path());
+        crate::test_support::pump_until("plain repository", || {
+            reload.history_ready.get()
+                && reload
+                    .stored
+                    .borrow()
+                    .first()
+                    .map(|commit| commit.subject.as_str())
+                    == Some("local")
+                && !reload.history_depth.property::<bool>("visible")
+                && !reload.history_snapshot.property::<bool>("visible")
+        });
+    }
+
+    #[gtk::test]
+    fn history_depth_cancel_restores_the_dropdown() {
+        use adw::prelude::{AdwDialogExt, AlertDialogExt};
+        use gtk::glib::object::ObjectExt;
+        use gtk::prelude::{Cast, WidgetExt};
+
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let limited = tempfile::tempdir().expect("limited");
+        commit_note(limited.path(), "snap\n", "snap");
+        crate::worktree::clone_record::record_limited_clone(limited.path(), &earlier_record(), 5)
+            .expect("depth 5");
+        open_history(&reload, limited.path());
+        if let Some(window) = reload.overlay.root() {
+            window.set_visible(true);
+        }
+        crate::test_support::pump_until("depth 5 dropdown", || {
+            reload.history_depth.property::<bool>("visible")
+                && reload.history_depth.is_sensitive()
+                && reload.history_depth.selected() == 1
+        });
+        reload.history_depth.set_selected(0);
+        crate::test_support::pump_until("shorten confirm", || {
+            reload
+                .overlay
+                .root()
+                .and_then(|root| shorten_dialog(root.upcast_ref()))
+                .is_some()
+        });
+        let dialog = reload
+            .overlay
+            .root()
+            .and_then(|root| shorten_dialog(root.upcast_ref()))
+            .expect("dialog");
+        assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+        assert_eq!(dialog.close_response().as_str(), "cancel");
+        assert!(dialog.body().contains("current snapshot"));
+        dialog.emit_by_name::<()>("response", &[&"cancel"]);
+        dialog.force_close();
+        crate::test_support::pump_until("dropdown returns to 5", || {
+            reload.history_depth.selected() == 1 && reload.history_depth.is_sensitive()
+        });
+        let state =
+            crate::worktree::clone_record::read_clone_state(limited.path()).expect("unchanged");
+        assert_eq!(state.depth, Some(5));
+        assert!(state.linked);
+        if let Some(window) = reload.overlay.root() {
+            window.set_visible(false);
+        }
+    }
+
+    fn widget_label_texts(root: &gtk::Widget) -> Vec<String> {
+        let mut texts = Vec::new();
+        if let Some(label) = root.downcast_ref::<gtk::Label>() {
+            texts.push(label.text().to_string());
+        }
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            texts.extend(widget_label_texts(&widget));
+            child = widget.next_sibling();
+        }
+        texts
+    }
+
+    fn widget_shows_class(root: &gtk::Widget, class: &str) -> bool {
+        use gtk::glib::object::ObjectExt;
+        if root.has_css_class(class) && root.property::<bool>("visible") {
+            return true;
+        }
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            if widget_shows_class(&widget, class) {
+                return true;
+            }
+            child = widget.next_sibling();
+        }
+        false
+    }
+
+    fn earlier_record() -> crate::worktree::clone_record::CloneRecord {
+        crate::worktree::clone_record::CloneRecord {
+            source: crate::github::GithubRepoRef {
+                owner: "acme".into(),
+                name: "app".into(),
+            },
+            about: None,
+            stars: None,
+        }
+    }
+
+    fn commit_note(dir: &std::path::Path, content: &str, subject: &str) {
+        let repo = git2::Repository::init(dir).expect("init");
+        std::fs::write(dir.join("note.txt"), content).expect("note");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(std::path::Path::new("note.txt"))
+            .expect("add");
+        index.write().expect("index write");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree"))
+            .expect("tree");
+        let sig = git2::Signature::now("A", "a@example.test").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, subject, &tree, &[])
+            .expect("commit");
+    }
+
+    struct ChainDaemon {
+        child: std::process::Child,
+    }
+
+    impl Drop for ChainDaemon {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn serve_chain(root: &std::path::Path) -> (u16, ChainDaemon) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("port");
+        let port = listener.local_addr().expect("addr").port();
+        drop(listener);
+        let mut child = std::process::Command::new("git")
+            .args([
+                "daemon",
+                "--reuseaddr",
+                &format!("--base-path={}", root.display()),
+                "--export-all",
+                "--listen=127.0.0.1",
+                &format!("--port={port}"),
+                &root.display().to_string(),
+            ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("git daemon");
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return (port, ChainDaemon { child });
+            }
+            if child.try_wait().ok().flatten().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("git daemon did not listen on {port}");
+    }
+
+    fn shorten_dialog(root: &gtk::Widget) -> Option<adw::AlertDialog> {
+        fn walk(widget: &gtk::Widget) -> Option<adw::AlertDialog> {
+            use adw::prelude::AlertDialogExt;
+            use gtk::prelude::{Cast, WidgetExt};
+            if let Ok(dialog) = widget.clone().downcast::<adw::AlertDialog>() {
+                if dialog.heading().as_deref() == Some("Remove earlier commits?") {
+                    return Some(dialog);
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                if let Some(found) = walk(&widget) {
+                    return Some(found);
+                }
+                child = widget.next_sibling();
+            }
+            None
+        }
+        walk(root)
+    }
+
+    fn open_history(reload: &super::super::session::HistoryReload, work: &std::path::Path) {
+        crate::window::repo_watch::load_history(work, reload);
+        crate::window::repo_watch::stop_status_poll(reload);
+        crate::test_support::pump_until("repository open", || {
+            reload.opened_repo.borrow().as_deref() == Some(work)
+        });
+        crate::host::linux::common::ui::files_tree::show_repo_tab(
+            reload,
+            crate::workdir::RepoTab::History,
+            false,
+        );
     }
 }

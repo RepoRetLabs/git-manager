@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.155"
+version: "1.0.157"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-12-25"
+last_updated: "2026-12-27"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none. Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../WORKBOARD.md).  
+**Open annex:** none. Parked road: [product-road](./product-road/WORKBOARD.md). Archaeology at [archive/](./archive/README.md). Live board: [WORKBOARD.md](../../WORKBOARD.md).  
 **Planned docs:** clone spec docs/research/clone-from-github.md (not certified; moved per files.md at program complete) and step 14 clone user docs.
 
 ## Conventions
@@ -37,6 +37,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [archive/clone-snapshot-v1](./archive/clone-snapshot-v1/README.md) | archived | Linked-clone snapshot and history depth. Filed 2026-12-27 |
 | [archive/git-mgr-pocket-v1](./archive/git-mgr-pocket-v1/README.md) | archived | `.git-mgr` keep and resource pockets, generated README, tracking toggle, and archive coverage. Package 0.7.6. Filed 2026-12-25 |
 | [archive/files-tree-v1](./archive/files-tree-v1/README.md) | archived | Files tree guide lines, terminal, GNOME Files, still-image measure, zip, and Python activate. Filed 2026-12-25 |
 | [archive/review-clean-v1](./archive/review-clean-v1/README.md) | archived | Title-bar Clean and card-menu Clean…. `recent-slot` is `a4078019`. `clean-ignored` is `a53c7faa` |
@@ -111,6 +112,8 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.157 | `clone-snapshot-v1` is complete and archived. No open annex (2026-12-27) |
+| 1.0.156 | Registered `clone-snapshot-v1`. Open annex (2026-12-26) |
 | 1.0.155 | `git-mgr-pocket-v1` is complete and archived. No open annex (2026-12-25) |
 | 1.0.154 | Registered `git-mgr-pocket-v1`. Open annex (2026-12-25) |
 | 1.0.153 | `files-tree-v1` is complete and archived. No open annex (2026-12-25) |

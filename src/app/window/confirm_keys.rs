@@ -91,7 +91,7 @@ mod dialogs {
 
     use super::super::{
         actions, changes_menu, files_changes, history_list, hunk_nav, library_picker, repo_delete,
-        repo_watch, tools_host,
+        repo_watch, snapshot_calendar, tools_host,
     };
 
     fn assert_keys(dialog: &adw::AlertDialog, default_id: &str) {
@@ -167,6 +167,10 @@ mod dialogs {
         assert!(!entry.activates_default());
         assert_keys(&library_picker::build_commit_first_dialog(), "commit");
         assert_keys(&library_picker::build_detach_source_dialog(), "detach");
+        assert_keys(&history_list::build_shorten_history_dialog(0), "cancel");
+        let snapshot = snapshot_calendar::build_snapshot_date_dialog();
+        let default = snapshot.default_widget().expect("cancel");
+        assert_eq!(default.widget_name().as_str(), "snapshot-cancel");
         let source = crate::github::GithubRepoRef {
             owner: "rust-lang".to_string(),
             name: "cargo".to_string(),

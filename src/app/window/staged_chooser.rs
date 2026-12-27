@@ -266,16 +266,40 @@ fn start_source_update_with_lookup(
             return;
         }
     }
-    super::repo_watch::begin_push_progress(&next, &path, "Updating from source…", false);
+    let source_files = plan.source_file_count();
+    let recovery_files = plan.recovery_file_count();
+    let overall = recovery_files.saturating_add(source_files);
+    super::repo_watch::begin_push_progress(
+        &next,
+        &path,
+        &git::source_update_waiting_copy(plan.source_commit_count(), source_files),
+        false,
+    );
     let (tx, rx) = std::sync::mpsc::channel();
+    let progress_tx = tx.clone();
     std::thread::spawn(move || {
-        let result = git::apply_source_update(&plan, &lookup);
-        let _ = tx.send(result);
+        let result = git::apply_source_update_reporting(&plan, &lookup, &mut |tick| {
+            let _ = progress_tx.send(SourceUpdateMsg::Progress(tick));
+        });
+        let _ = tx.send(SourceUpdateMsg::Finished(result));
     });
     let mut guard = Some(guard);
-    gtk::glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(50), move || loop {
         match rx.try_recv() {
-            Ok(result) => {
+            Ok(SourceUpdateMsg::Progress(tick)) => {
+                let done = match tick.step {
+                    git::SourceUpdateStep::Recovery => tick.current,
+                    git::SourceUpdateStep::Files => recovery_files.saturating_add(tick.current),
+                };
+                super::repo_watch::paint_transfer_count(
+                    &next,
+                    &path,
+                    &git::source_update_progress_copy(tick),
+                    done,
+                    overall,
+                );
+            }
+            Ok(SourceUpdateMsg::Finished(result)) => {
                 guard.take();
                 if result.is_ok() {
                     super::files_changes::note_github_sync_settled(&next, &path);
@@ -295,17 +319,27 @@ fn start_source_update_with_lookup(
                     Err(message) => present_repair_pending(&next, &message),
                 }
                 super::library_picker::paint_catalog_pull_push_if_open(&next, &path);
-                gtk::glib::ControlFlow::Break
+                return gtk::glib::ControlFlow::Break;
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => gtk::glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                return gtk::glib::ControlFlow::Continue;
+            }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 guard.take();
                 super::repo_watch::finish_push_progress(&next, &path, false);
-                present_repair_pending(&next, "Source update worker stopped. Preserve the repository and inspect recovery data.");
-                gtk::glib::ControlFlow::Break
+                present_repair_pending(
+                        &next,
+                        "Source update worker stopped. Preserve the repository and inspect recovery data.",
+                    );
+                return gtk::glib::ControlFlow::Break;
             }
         }
     });
+}
+
+enum SourceUpdateMsg {
+    Progress(git::SourceUpdateProgress),
+    Finished(Result<PathBuf, String>),
 }
 
 fn build_divergence_review_dialog(repo: &Path, review: &git::DivergenceReview) -> adw::AlertDialog {

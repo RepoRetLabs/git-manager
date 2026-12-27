@@ -2253,6 +2253,27 @@ fn t12c_bad_github_credentials_are_not_a_missing_repo() {
     assert!(!github_git_error_is_cancelled(
         "failed to connect to github.com"
     ));
+    assert!(github_clone_source_is_unreachable(
+        "failed to connect to github.com: connection timed out"
+    ));
+    assert!(github_clone_source_is_unreachable(
+        "unexpected HTTP status code: 404"
+    ));
+    assert!(github_clone_source_is_unreachable(
+        "remote repository not found"
+    ));
+    assert!(github_clone_source_is_unreachable(
+        "remote branch not found"
+    ));
+    assert!(!github_clone_source_is_unreachable(
+        "object not found - no match for id"
+    ));
+    assert!(!github_clone_source_is_unreachable("graph walk cancelled"));
+    assert!(!github_clone_source_is_unreachable("Bad credentials"));
+    assert!(!github_clone_source_is_unreachable("the index is locked"));
+    assert!(!github_clone_source_is_unreachable(
+        "source path count exceeded"
+    ));
 }
 
 #[test]

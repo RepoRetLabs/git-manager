@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, REST/GraphQL leaves, About cache, sync plan and graph facts, repository path facts, create-repo, catalog copy, and clone URL checks. Linux adapters are not this folder.
-version: "1.1.89"
+version: "1.1.92"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../docs/project_build/continuity.md
   - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-12-21"
+last_updated: "2026-12-26"
 ---
 
 # src/github/
@@ -39,6 +39,8 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. libsecret
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
 | `clone_url.rs` | Clone line parser, anonymous about, and the public check. No credentials |
+| `month.rs` | Anonymous commit days for one month on the default branch. A snapshot page also keeps the commit id and subject. The calendar keeps that view. Nothing is written under `.git-mgr/github/` |
+| `day.rs` | Anonymous commits for one chosen day on the default branch. The subject, the message, and the commit id stay in the open calendar. Nothing is written under `.git-mgr/github/` |
 | `chrome.rs` | Account copy, publish-name marks, Create Name GET allow (`UserConfirm`), and Repository Center owner grouping (signed-in login first) |
 | `panel.rs` | GTK-free panel view. Same facts paint both panels. Pull & Push when behind and ahead. Open Link dims a missing link. Archive follows archive state, not the label. Open to Commit when the tree is dirty and nothing is to sync |
 | `tests.rs` | Protocol tests (`MemoryTokenStore`, `MockTransport`) |
@@ -51,6 +53,9 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.1.92 | A snapshot month page keeps the commit id and subject, so a date does not ask for that day again (2026-12-26) |
+| 1.1.91 | Choosing a day asks for that day's commits on the default branch. The calendar keeps the message (2026-12-26) |
+| 1.1.90 | The clone calendar asks which days in one month have a commit. That view is not cached (2026-12-26) |
 | 1.1.89 | Sign-in is the built-in OAuth App client ID. Repository listing does not call GitHub App installations (2026-12-21) |
 | 1.1.88 | Repository Center owner grouping: signed-in login first, then other owners by name (2026-12-06) |
 | 1.1.87 | Device-code sign-in requests the OAuth App `repo` scope (2026-12-06) |

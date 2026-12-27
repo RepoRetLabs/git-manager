@@ -106,7 +106,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.tree_cursor.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
     reload.changes.tree_rows.replace(Vec::new());
-    reload.changes.tree_source_paths.replace(None);
+    clear_tree_source_cache(reload);
     drop_repo_search_memory(reload);
     reload.changes.clipboard.replace(Vec::new());
     finish_tree_drag(reload);
@@ -319,6 +319,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     let Some(closing) = closing else {
         return;
     };
+    cancel_pull_check_for_path(reload, &closing);
     forget_repo_session(reload, &closing);
     reload.monitors.borrow_mut().clear();
     reload.worktree_watches.borrow_mut().clear();
@@ -338,6 +339,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.refreshing.set(false);
     reload.refresh_pending.set(false);
     *reload.opened_repo.borrow_mut() = None;
+    crate::window::history_list::sync_history_depth(reload);
     *reload.selected_branch.borrow_mut() = None;
     if let Some(row) = reload.selected_file.borrow_mut().take() {
         row.remove_css_class("selected");
@@ -2172,8 +2174,9 @@ pub(crate) fn activate_github_account(reload: &HistoryReload) {
 
 fn apply_github_tab(reload: &HistoryReload) {
     show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
+    let status = reload.changes.last.borrow().clone();
     if github_clean_account_holds(reload) {
-        sync_github_clean_chrome(reload, true);
+        sync_github_clean_chrome(reload, status.as_ref());
         if github_account_view_open(reload) {
             arm_account_push_default(reload, true);
         }
@@ -2250,6 +2253,8 @@ pub(crate) fn show_repo_tab_apply_at(
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
             reload.content_host.set_visible_child_name("preview");
+            let status = reload.changes.last.borrow().clone();
+            sync_github_clean_chrome(reload, status.as_ref());
             if github_account_view_open(reload) {
                 arm_account_push_default(reload, false);
             }
@@ -2494,13 +2499,20 @@ fn sync_deleted_open_file(reload: &HistoryReload) {
     }
 }
 
-/// Build the Files list from the open worker's rows. Does not read the worktree.
+/// Build the Files list from the open worker's rows. Does not walk the worktree.
+///
+/// The source snapshot is loaded here when this repository has none yet.
+/// This path does not go through [`apply_tree_rows`]. A warm snapshot for the
+/// same base commit is kept: dropping it and walking again opens the
+/// repository while the source reachability check is already running.
 fn paint_open_root_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleRow>) {
     let repo_open = reload.opened_repo.borrow().is_some();
     if repo_open {
         sync_worktree_watches(reload);
     }
-    reload.changes.tree_source_paths.replace(None);
+    if let Some(repo) = reload.opened_repo.borrow().clone() {
+        refresh_tree_source_cache(reload, &repo);
+    }
     reload.changes.tree_index.replace(Vec::new());
     reload.changes.tree_index_ready.set(false);
     reload.changes.tree_index_inflight.set(false);
@@ -2517,7 +2529,6 @@ pub(crate) fn refresh_tree(reload: &HistoryReload) {
         paint_open_root_rows(reload, nodes);
         return;
     }
-    reload.changes.tree_source_paths.replace(None);
     let missing = reload.ignore_set.borrow().is_none();
     if missing {
         rebuild_ignore_set(reload);
@@ -2549,28 +2560,45 @@ fn tree_filter_skips_walk(reload: &HistoryReload) -> bool {
     reload.changes.repo_name_echo.get() || reload.editor.repo_search_showing()
 }
 
+fn clear_tree_source_cache(reload: &HistoryReload) {
+    reload.changes.tree_source_paths.replace(None);
+    reload.changes.tree_source_base.replace(None);
+}
+
 /// Local-only marks follow the clone link. A path set cached while linked
 /// must not survive Detach, and a restored link fills it again.
-fn refresh_tree_source_cache(reload: &HistoryReload, repo: &Path) {
-    let linked = crate::worktree::clone_record::read_clone_state_checked(repo)
+///
+/// The same base commit keeps the snapshot. Re-reading it on every Files
+/// paint opens the repository on the UI thread while the source check runs.
+pub(crate) fn refresh_tree_source_cache(reload: &HistoryReload, repo: &Path) {
+    let state = crate::worktree::clone_record::read_clone_state_checked(repo)
         .ok()
-        .flatten()
-        .is_some_and(|state| state.linked);
+        .flatten();
+    let linked = state.as_ref().is_some_and(|state| state.linked);
     if !linked {
-        if reload.changes.tree_source_paths.borrow().is_some() {
-            reload.changes.tree_source_paths.replace(None);
+        if reload.changes.tree_source_paths.borrow().is_some()
+            || reload.changes.tree_source_base.borrow().is_some()
+        {
+            clear_tree_source_cache(reload);
         }
         return;
     }
-    if reload.changes.tree_source_paths.borrow().is_some() {
+    let base = state.and_then(|state| state.base);
+    let warm = reload.changes.tree_source_paths.borrow().is_some()
+        && reload.changes.tree_source_base.borrow().as_ref() == base.as_ref();
+    if warm {
         return;
     }
     match git::source_owned_paths(repo) {
         Ok(paths) => {
             reload.changes.tree_source_paths.replace(paths);
+            reload.changes.tree_source_base.replace(base);
         }
         Err(err) => {
             eprintln!("Cannot classify Local only files: {err}");
+            if reload.changes.tree_source_base.borrow().as_ref() != base.as_ref() {
+                clear_tree_source_cache(reload);
+            }
         }
     }
 }
@@ -2926,6 +2954,19 @@ fn tree_sized_icon(image: gtk::Image) -> gtk::Image {
 }
 
 /// A drag that starts on the folder arrow is not a move.
+fn pointer_on_local_icon(widget: &gtk::Widget, x: f64, y: f64) -> bool {
+    let Some(icon) = find_css_class(widget, "files-local-only-icon") else {
+        return false;
+    };
+    if !icon.is_visible() || icon.width() < 1 || icon.height() < 1 {
+        return false;
+    }
+    let Some(bounds) = icon.compute_bounds(widget) else {
+        return false;
+    };
+    bounds.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))
+}
+
 fn drag_point_on_folder_arrow(widget: &gtk::Widget, x: f64, y: f64) -> bool {
     let Some(arrow) = find_css_class(widget, "files-folder-arrow") else {
         return false;
@@ -3133,16 +3174,6 @@ pub(crate) fn append_tree_row(
         box_.append(&tree_sized_icon(file_mime_icon(&rel)));
     }
     box_.append(&name);
-    if !row.node.is_dir {
-        let mark = gtk::Image::from_icon_name("computer-symbolic");
-        mark.set_pixel_size(TREE_ICON_PX);
-        mark.set_valign(gtk::Align::Center);
-        mark.add_css_class("files-local-only-icon");
-        mark.set_tooltip_text(Some("Local only"));
-        mark.set_visible(false);
-        mark.update_property(&[gtk::accessible::Property::Label("Local only")]);
-        box_.append(&mark);
-    }
     box_.append(&tree_row_chrome(
         row.node.is_dir,
         status_paths,
@@ -3150,6 +3181,29 @@ pub(crate) fn append_tree_row(
         reload.editor.worklist_has_pin(Path::new(&rel)),
         local_only,
     ));
+    let glyph = gtk::Image::from_icon_name("computer-symbolic");
+    glyph.set_pixel_size(TREE_ICON_PX);
+    let mark = gtk::Button::builder()
+        .child(&glyph)
+        .has_frame(false)
+        .focus_on_click(false)
+        .can_focus(false)
+        .css_classes(["flat", "files-local-only-icon"])
+        .build();
+    mark.set_valign(gtk::Align::Center);
+    mark.set_halign(gtk::Align::End);
+    mark.set_tooltip_text(Some("Local only"));
+    mark.set_visible(false);
+    mark.update_property(&[gtk::accessible::Property::Label("Local only")]);
+    let mark_path = rel.clone();
+    mark.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        mark_path,
+        move |_| follow_local_icon(&reload, Path::new(&mark_path))
+    ));
+    box_.append(&mark);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&box_));
     overlay.set_overflow(gtk::Overflow::Visible);
@@ -3189,6 +3243,8 @@ pub(crate) fn append_tree_row(
         &widget,
         row.node.is_dir,
         &rel,
+        row.expanded,
+        local_only,
         reload.changes.tree_source_paths.borrow().as_ref(),
     );
     if let Some(repo) = reload.opened_repo.borrow().clone() {
@@ -3294,6 +3350,12 @@ pub(crate) fn append_tree_row(
                 .widget()
                 .is_some_and(|widget| drag_point_on_folder_arrow(&widget, x, y));
             if press_on_arrow.get() || released_on_arrow {
+                return;
+            }
+            let on_local = gesture
+                .widget()
+                .is_some_and(|widget| pointer_on_local_icon(&widget, x, y));
+            if on_local {
                 return;
             }
             hide_tree_menu(&reload);
@@ -3474,10 +3536,13 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
                 pinned,
                 &local_only,
             );
+            let expanded = reload.changes.expanded.borrow().contains(Path::new(&path));
             sync_local_only(
                 &row,
                 is_dir,
                 &path,
+                expanded,
+                &local_only,
                 reload.changes.tree_source_paths.borrow().as_ref(),
             );
         }
@@ -3516,22 +3581,31 @@ fn sync_local_only(
     row: &gtk::ListBoxRow,
     is_dir: bool,
     rel: &str,
+    expanded: bool,
+    local_only: &[&str],
     source: Option<&std::collections::BTreeSet<String>>,
 ) {
-    let local = !is_dir && source.is_some_and(|paths| !paths.contains(rel));
+    let marks_local = if is_dir {
+        let prefix = format!("{rel}/");
+        local_only.iter().any(|path| path.starts_with(&prefix))
+    } else {
+        source.is_some_and(|paths| !paths.contains(rel))
+    };
+    let show = editor::row_shows_local_guide(is_dir, expanded, marks_local);
+    let file_local = !is_dir && marks_local;
     if let Some(name) = tree_name_label(row) {
-        if local {
+        if file_local {
             name.add_css_class("files-local-only");
         } else {
             name.remove_css_class("files-local-only");
         }
-        name.set_tooltip_text(Some(&if local {
+        name.set_tooltip_text(Some(&if file_local {
             format!("{rel}\nLocal only: absent from the last verified source snapshot")
         } else {
             rel.to_owned()
         }));
         if let Ok(name) = name.downcast::<gtk::Label>() {
-            let label = if local {
+            let label = if file_local {
                 format!("{}, Local only", name.text())
             } else if is_dir {
                 format!("{}, folder", name.text())
@@ -3542,8 +3616,49 @@ fn sync_local_only(
         }
     }
     if let Some(mark) = tree_css_child(row, "files-local-only-icon") {
-        mark.set_visible(local);
+        mark.set_visible(show);
+        let tip = if is_dir {
+            "Show the local file"
+        } else {
+            "Local only"
+        };
+        mark.set_tooltip_text(Some(tip));
+        mark.update_property(&[gtk::accessible::Property::Label(tip)]);
     }
+}
+
+/// The icon on a folder opens the path to its local file. Several local files
+/// open only this folder, so the next icon shows the choice.
+fn follow_local_icon(reload: &HistoryReload, rel: &Path) {
+    let status_paths = loaded_status_paths(reload);
+    let refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
+    let local = {
+        let source = reload.changes.tree_source_paths.borrow();
+        local_only_status(&refs, source.as_ref())
+    };
+    let rel_text = rel.to_string_lossy();
+    let under: Vec<&str> = if tree_path_is_dir(reload, rel) {
+        let prefix = format!("{rel_text}/");
+        local
+            .into_iter()
+            .filter(|path| path.starts_with(&prefix))
+            .collect()
+    } else {
+        local.into_iter().filter(|path| *path == rel_text).collect()
+    };
+    if under.is_empty() {
+        return;
+    }
+    if under.len() == 1 {
+        reveal_tree_path(reload, Path::new(under[0]));
+        return;
+    }
+    reload
+        .changes
+        .expanded
+        .borrow_mut()
+        .insert(rel.to_path_buf());
+    apply_tree_rows(reload);
 }
 
 /// Warning color on the file name only. Selection and drop stay on the row.
@@ -12399,6 +12514,163 @@ mod open_in_files_tests {
         assert!(!name.has_css_class("files-uncommitted"));
         let dot = tree_css_child(&row, "files-row-change-dot").unwrap();
         assert_eq!(dot.opacity(), 0.0);
+    }
+
+    #[gtk::test]
+    fn open_paints_a_local_file_green() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&tmp.path().join("work"));
+        commit_keep(&repo);
+        let work = repo.workdir().unwrap().to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("local.txt"), "local\n").unwrap();
+        crate::worktree::clone_record::record_clone(
+            &work,
+            &crate::worktree::clone_record::CloneRecord {
+                source: crate::github::GithubRepoRef {
+                    owner: "acme".into(),
+                    name: "app".into(),
+                },
+                about: None,
+                stars: None,
+            },
+        )
+        .unwrap();
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        let row = (0..listbox_file_count(&reload.changes.files))
+            .filter_map(|i| reload.changes.files.row_at_index(i as i32))
+            .find(|row| change_row_path(row).as_deref() == Some("local.txt"))
+            .expect("local.txt row");
+        let name = tree_name_label(&row).expect("name");
+        assert!(
+            name.has_css_class("files-local-only"),
+            "a file absent from the source snapshot stays green"
+        );
+        assert!(
+            !name.has_css_class("files-uncommitted"),
+            "a local-only file is not an uncommitted change"
+        );
+        let dot = tree_css_child(&row, "files-row-change-dot").expect("dot");
+        assert_eq!(dot.opacity(), 0.0);
+    }
+
+    #[gtk::test]
+    fn files_paint_keeps_the_source_snapshot_for_the_same_base() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&tmp.path().join("work"));
+        commit_keep(&repo);
+        let work = repo.workdir().unwrap().to_path_buf();
+        drop(repo);
+        std::fs::write(work.join("local.txt"), "local\n").unwrap();
+        crate::worktree::clone_record::record_clone(
+            &work,
+            &crate::worktree::clone_record::CloneRecord {
+                source: crate::github::GithubRepoRef {
+                    owner: "acme".into(),
+                    name: "app".into(),
+                },
+                about: None,
+                stars: None,
+            },
+        )
+        .unwrap();
+        reload.opened_repo.replace(Some(work.clone()));
+        apply_tree_rows(&reload);
+        let base = reload.changes.tree_source_base.borrow().clone();
+        assert!(base.is_some(), "the snapshot remembers the link base");
+        {
+            let mut paths = reload.changes.tree_source_paths.borrow().clone().unwrap();
+            paths.insert("sentinel-not-on-disk".to_string());
+            reload.changes.tree_source_paths.replace(Some(paths));
+        }
+        apply_tree_rows(&reload);
+        let kept = reload.changes.tree_source_paths.borrow().clone().unwrap();
+        assert!(
+            kept.contains("sentinel-not-on-disk"),
+            "a Files repaint must not walk the source tree again"
+        );
+        assert_eq!(
+            reload.changes.tree_source_base.borrow().as_ref(),
+            base.as_ref()
+        );
+        reload
+            .changes
+            .tree_source_base
+            .replace(Some(git2::Oid::zero()));
+        apply_tree_rows(&reload);
+        let refreshed = reload.changes.tree_source_paths.borrow().clone().unwrap();
+        assert!(
+            !refreshed.contains("sentinel-not-on-disk"),
+            "a new link base reads the source tree again"
+        );
+        assert_eq!(
+            reload.changes.tree_source_base.borrow().as_ref(),
+            base.as_ref()
+        );
+    }
+
+    #[gtk::test]
+    fn local_icon_leads_to_the_file_and_leaves_open_parents() {
+        let _windows = crate::test_support::window_permit();
+        let reload = crate::window::center_open::test_reload();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&tmp.path().join("work"));
+        commit_keep(&repo);
+        let work = repo.workdir().unwrap().to_path_buf();
+        drop(repo);
+        std::fs::create_dir_all(work.join("nested").join("deep")).unwrap();
+        std::fs::write(
+            work.join("nested").join("deep").join("local.txt"),
+            "local\n",
+        )
+        .unwrap();
+        crate::worktree::clone_record::record_clone(
+            &work,
+            &crate::worktree::clone_record::CloneRecord {
+                source: crate::github::GithubRepoRef {
+                    owner: "acme".into(),
+                    name: "app".into(),
+                },
+                about: None,
+                stars: None,
+            },
+        )
+        .unwrap();
+        load_history(&work, &reload);
+        stop_status_poll(&reload);
+        apply_tree_rows(&reload);
+        let nested = (0..listbox_file_count(&reload.changes.files))
+            .filter_map(|i| reload.changes.files.row_at_index(i as i32))
+            .find(|row| change_row_path(row).as_deref() == Some("nested"))
+            .expect("nested folder");
+        let guide = tree_css_child(&nested, "files-local-only-icon").expect("guide");
+        assert!(
+            guide.property::<bool>("visible"),
+            "a collapsed parent shows the local icon"
+        );
+        assert_eq!(guide.tooltip_text().as_deref(), Some("Show the local file"));
+        follow_local_icon(&reload, Path::new("nested"));
+        let file = (0..listbox_file_count(&reload.changes.files))
+            .filter_map(|i| reload.changes.files.row_at_index(i as i32))
+            .find(|row| change_row_path(row).as_deref() == Some("nested/deep/local.txt"))
+            .expect("local file");
+        let file_icon = tree_css_child(&file, "files-local-only-icon").expect("file icon");
+        assert!(file_icon.property::<bool>("visible"));
+        assert_eq!(file_icon.tooltip_text().as_deref(), Some("Local only"));
+        let parent = (0..listbox_file_count(&reload.changes.files))
+            .filter_map(|i| reload.changes.files.row_at_index(i as i32))
+            .find(|row| change_row_path(row).as_deref() == Some("nested"))
+            .expect("open parent");
+        let parent_icon = tree_css_child(&parent, "files-local-only-icon").expect("parent icon");
+        assert!(
+            !parent_icon.property::<bool>("visible"),
+            "an opened parent drops the icon once the file is shown"
+        );
     }
 
     fn listed_dim(reload: &HistoryReload, rel: &str) -> Option<bool> {

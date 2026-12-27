@@ -325,6 +325,22 @@ pub(crate) struct HistoryReload {
     pub(crate) history_window_lock: Rc<Cell<bool>>,
     pub(crate) history_tx: std::sync::mpsc::Sender<HistoryPageEvent>,
     pub(crate) history_gen: Rc<Cell<u64>>,
+    /// Set when a newer history page, a close, or a switch should stop the walk.
+    pub(crate) history_cancel: Rc<RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>>,
+    /// History depth for the open linked clone. Hidden for any other repository.
+    pub(crate) history_depth: gtk::DropDown,
+    /// A depth change is already running for this window.
+    pub(crate) history_depth_busy: Rc<Cell<bool>>,
+    /// Programmatic dropdown updates must not start a fetch or a confirm.
+    pub(crate) history_depth_hold: Rc<Cell<bool>>,
+    /// A shorten confirm is open. The dropdown stays on the pending step.
+    pub(crate) history_depth_prompt: Rc<Cell<bool>>,
+    /// Opens the snapshot calendar for the open linked clone.
+    pub(crate) history_snapshot: gtk::Button,
+    /// A snapshot checkout is already running.
+    pub(crate) history_snapshot_busy: Rc<Cell<bool>>,
+    /// The snapshot calendar is open.
+    pub(crate) history_snapshot_open: Rc<Cell<bool>>,
     pub(crate) history_exhausted: Rc<Cell<bool>>,
     pub(crate) history_inflight: Rc<Cell<bool>>,
     /// 20ms drain of history pages. Armed only while a page is in flight.
@@ -481,6 +497,9 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_sync_gen: Rc<Cell<u64>>,
     /// Worktree whose catalog `ls-remote` is running. One at a time.
     pub(crate) github_catalog_sync_inflight: Rc<RefCell<Option<PathBuf>>>,
+    /// Set when that in-flight count should stop.
+    pub(crate) github_catalog_sync_cancel:
+        Rc<RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>>,
     /// Latest viewed path waiting for the in-flight check to finish.
     pub(crate) github_catalog_sync_pending: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) github_catalog_sync_facts: Rc<RefCell<HashMap<PathBuf, git::CatalogSyncFacts>>>,
@@ -736,6 +755,9 @@ pub(crate) struct GitHubHomePane {
     pub(crate) sync_catalog_need: Rc<RefCell<Option<(PathBuf, git::CatalogUpdateNeed)>>>,
     pub(crate) sync_check_gen: Rc<Cell<u64>>,
     pub(crate) sync_check_inflight: Rc<Cell<bool>>,
+    /// Set when the open repository's pull count should stop.
+    pub(crate) sync_check_cancel:
+        Rc<RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>>,
     pub(crate) sync_checked_path: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) publish_progress: gtk::ProgressBar,
     pub(crate) about_box: gtk::Box,
@@ -965,7 +987,11 @@ pub(crate) struct ChangesPane {
     /// Right file whose Files row is dimmed because it is tucked. `None` when both are showing.
     pub(crate) tucked_dim: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
+    /// Paths in the linked source snapshot, with the base commit they came from.
+    /// A Files repaint keeps this while the base is unchanged so it does not
+    /// open the repository again during the source reachability check.
     pub(crate) tree_source_paths: Rc<RefCell<Option<std::collections::BTreeSet<String>>>>,
+    pub(crate) tree_source_base: Rc<RefCell<Option<git2::Oid>>>,
     /// Typed name prefix for Files-list letter navigation. Cleared after one second.
     pub(crate) tree_typeahead: Rc<RefCell<String>>,
     pub(crate) tree_typeahead_at: Rc<Cell<Option<Instant>>>,

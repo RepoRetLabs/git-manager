@@ -372,11 +372,14 @@ pub(crate) fn apply_linked_clone_push(panel: &RepoPanelChrome, path: &std::path:
         | RepoPanelAction::None
             if panel.row.is_visible() && !panel.check_spin.is_visible() =>
         {
-            let current = panel.menu_facts.borrow().as_ref().is_some_and(|facts| {
-                facts.sync == Some(github::GithubSyncNeed::Idle)
-                    && facts.ahead == 0
-                    && facts.behind == 0
-            });
+            let pinned = crate::worktree::clone_record::read_clone_state(path)
+                .is_some_and(|state| state.linked && state.pinned);
+            let current = !pinned
+                && panel.menu_facts.borrow().as_ref().is_some_and(|facts| {
+                    facts.sync == Some(github::GithubSyncNeed::Idle)
+                        && facts.ahead == 0
+                        && facts.behind == 0
+                });
             let label = if current {
                 "Up to date"
             } else {
@@ -387,13 +390,13 @@ pub(crate) fn apply_linked_clone_push(panel: &RepoPanelChrome, path: &std::path:
                 .primary
                 .update_property(&[gtk::accessible::Property::Label(label)]);
             super::library_picker::preview_button_may_ellipsize(&panel.primary);
-            panel
-                .primary
-                .set_tooltip_text(Some(if current {
-                    "No incoming commits in the last successful source check. Use Refresh to check again."
-                } else {
-                    "Update source-owned files from GitHub; keeps recovery copies and local-only files. Close other editors first."
-                }));
+            panel.primary.set_tooltip_text(Some(if current {
+                "No incoming commits in the last successful source check. Use Refresh to check again."
+            } else if pinned {
+                "Asks before replacing this snapshot with the latest tip. Cancel leaves the snapshot in place."
+            } else {
+                "Update source-owned files from GitHub; keeps recovery copies and local-only files. Close other editors first."
+            }));
             panel.primary.set_visible(true);
             panel.primary.set_sensitive(!current);
             panel.primary.remove_css_class("destructive-action");
@@ -740,7 +743,7 @@ pub(crate) fn publish_suggested_name_for(
     let head = status
         .as_ref()
         .map(super::repo_facts::RepoHeadFacts::from_status);
-    super::repo_facts::classify_repo_sync(path, head, login, cache, None)
+    super::repo_facts::classify_repo_sync(path, head, login, cache, None, None)
         .map(|class| class.suggested_name)
         .unwrap_or_default()
 }
@@ -1999,6 +2002,41 @@ mod tests {
                 assert_eq!(panel.primary.label().as_deref(), Some("Up to date"));
                 assert_eq!(panel.primary_action.get(), RepoPanelAction::None);
             }
+        }
+
+        #[gtk::test]
+        fn pinned_clone_keeps_update_available() {
+            let (_tmp, work) = linked_work();
+            let mut state = crate::worktree::clone_record::read_clone_state(&work).expect("record");
+            state.pinned = true;
+            state.depth = Some(0);
+            crate::worktree::clone_record::write_private_state(&work, &state).expect("pin");
+            let panel = build_repo_panel_chrome();
+            let mut facts = linked();
+            facts.sync = Some(GithubSyncNeed::Idle);
+            facts.ahead = 0;
+            facts.behind = 0;
+            paint_facts(&panel, &facts);
+            apply_linked_clone_push(&panel, &work);
+            assert_eq!(panel.primary.label().as_deref(), Some("Update from source"));
+            assert!(panel.primary.is_sensitive());
+            assert_eq!(panel.primary_action.get(), RepoPanelAction::Pull);
+        }
+
+        #[gtk::test]
+        fn leave_pin_cancel_does_not_run_the_update() {
+            use adw::prelude::{AlertDialogExt, AlertDialogExtManual};
+            let dialog = crate::app::window::repo_watch::build_leave_pin_dialog(|| {});
+            assert_eq!(dialog.heading().as_deref(), Some("Leave this snapshot?"));
+            assert_eq!(dialog.response_label("cancel").as_str(), "Cancel");
+            assert_eq!(dialog.response_label("update").as_str(), "Update");
+            assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+            assert!(!crate::app::window::repo_watch::leave_pin_confirmed(
+                "cancel"
+            ));
+            assert!(crate::app::window::repo_watch::leave_pin_confirmed(
+                "update"
+            ));
         }
 
         #[gtk::test]

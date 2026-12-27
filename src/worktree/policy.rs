@@ -558,6 +558,13 @@ pub fn files_row_pin_visible(is_dir: bool, pinned: bool) -> bool {
     !is_dir && pinned
 }
 
+/// Local-file icon. A local-only file keeps it. A folder shows it only while
+/// collapsed, so opening the folder moves the icon to the next step down.
+#[must_use]
+pub fn row_shows_local_guide(is_dir: bool, expanded: bool, marks_local: bool) -> bool {
+    marks_local && (!is_dir || !expanded)
+}
+
 /// Uncommitted tint and change dot. Local-only paths stay green without that mark,
 /// and a folder is unmarked when every changed child is local-only.
 #[must_use]

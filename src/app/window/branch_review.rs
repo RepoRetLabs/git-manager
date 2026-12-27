@@ -960,6 +960,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn clone_title_uses_the_commit_day() {
+        assert_eq!(
+            files_changes::clone_commit_day(Some("2026-12-26T21:11:28+00:00")),
+            Some("2026-12-26")
+        );
+        assert_eq!(files_changes::clone_commit_day(Some("yesterday")), None);
+        assert_eq!(
+            files_changes::linked_clean_caption(true, Some("2026-12-26")),
+            "2026-12-26"
+        );
+        assert_eq!(
+            files_changes::linked_clean_caption(false, Some("2026-12-26")),
+            "Clean"
+        );
+        assert_eq!(files_changes::linked_clean_caption(true, None), "Clean");
+    }
+
     #[gtk::test]
     fn clean_worktree_keeps_the_title_bar_slot() {
         let _windows = crate::test_support::window_permit();

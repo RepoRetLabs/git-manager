@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, GitHub changes pane, shared repo card, hunk_nav, history, tools). The Files tree moved whole to the Linux host.
-version: "1.1.279"
+version: "1.1.294"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../../../docs/project_build/continuity.md
   - ../README.md
   - ../../host/linux/common/ui/README.md
-last_updated: "2026-12-19"
+last_updated: "2026-12-26"
 ---
 
 # src/app/window/
@@ -35,10 +35,11 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `archive_auto.rs` | Background archive rewrite 10 seconds after a commit or push, and after two quiet minutes when out of date. Each repository's setting overrides the Preferences default. Busy work waits. A toast names the repository |
 | `composer.rs` | GitHub-tab commit message, empty-field suggestion, and confirm. |
 | `confirm_keys.rs` | Confirm defaults. Enter runs Save anyway, Push, Pull, Restore, or Commit. Other confirms stay on Cancel. Escape cancels. Dialog text is not selected when it opens. |
+| `snapshot_calendar.rs` | Snapshot date for a linked clone. History's clock and Choose Snapshot Date open the same month. Two commit pages mark the newest days. Any day can be selected. A day with no loaded commit uses the newest loaded commit before it. The day mark is a square centered on the number. Use current follows the latest source. Cancel does not fetch. The link and the depth stay. |
 | `sidebar.rs` | Files, GitHub, History tabs. `history_empty_copy` is the History empty page. One focus list and one text check. A click on the preview, left pane, or toolbar leaves the terminal. |
 | `files_reveal.rs` | Show in Files for a repository and an archive. Both open the parent folder in the file manager |
 | [files_tree.rs](../../host/linux/common/ui/files_tree.rs) | Moved whole to the Linux host. Files tree, background filter walk, in-tree move/copy/cancel drag, first-chunk and background file load, and two-file side-by-side compare. `tree_empty_copy` is the empty page. `hold_dirty_files_tab` and `clear_version_chrome` switch tabs. |
-| `files_changes.rs` | GitHub-tab file lists, suggestions, conflicts, and Repository Management. Long lists keep every path and draw on-screen rows. GitHub keeps the scroll. Unstaged and Staged show lined-up added and removed counts. |
+| `files_changes.rs` | GitHub-tab file lists, suggestions, conflicts, and Repository Management. Long lists keep every path and draw on-screen rows. GitHub keeps the scroll. Unstaged and Staged show lined-up added and removed counts. A clean linked clone shows the last commit's date in the title, and a padlock when that date is locked. |
 | `branch_review.rs` | Title-bar worktree total. A clean worktree reads Clean and Copy summary. Each file shows its icon. A path opens on GitHub with Show line changes. All changes fills the preview. Copy pastes that diff. |
 | | The publish bar applies the linked-clone push block. |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
@@ -50,14 +51,14 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `repo_clean.rs` | Clean… above Delete Repository… deletes ignored untracked files on disk while .git and .git-mgr stay |
 | `repo_facts.rs` | One sync classify (`classify_repo_sync`) and one archive offer (`repo_archive_offer`). Both take a path and cached facts. Neither calls `git::load_status` |
 | `repo_busy.rs` | Which repositories are busy, keyed by their real path. Pull, Push, Create & Push, and Archive hold only their own repository; a second action on it is refused by name. The hold clears when the work ends or fails. |
-| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. Create & Push from Repository Center stays there |
+| `repo_panel.rs` | Shared panel chrome and `dispatch_repo_panel`. One fixed slot shows one button or the progress bar. Enter runs that button. Pull & Push pulls, then pushes, on one click. A plain Pull never pushes. A pinned clone keeps Update from source and asks before the files move. Create & Push from Repository Center stays there |
 | | A linked clone keeps Push visible and insensitive, with the long status line and the short tooltip. |
 | `publish_dialog.rs` | Shared Create & Push dialog. Name shows a live check or stop mark. Publish waits until that name is free |
 | `center_panel.rs` | Center facts and paint. A closed row shows the same button as an open one. Work state comes from status, the snapshot, or saved row facts. A closed local row reads local remotes before its offer. Clicks and Ctrl+Enter use `dispatch_repo_panel` |
 | | A path row paints the linked-clone push block after the card. |
 | `center_keys.rs` | Repository Center keys: Enter opens or clones the highlighted row, or opens Archived Repositories from the footer. On that page, arrows move the list and Enter follows Restore or Open. Ctrl+Enter runs the card button |
 | `clone_open.rs` | Clone and Open: carries the open-after flag from the Center card button, Enter, or Ctrl+Enter to the clone finish, and opens only if the Center still shows that row selected. The row icon only clones |
-| `clone_panel.rs` | Clone from GitHub panel (`Ctrl+D`): numbered URL box, queue rows, X, Retry, Detach from GitHub Source, and Restore Link. One worker; catalog and archive jobs share it |
+| `clone_panel.rs` | Clone from GitHub panel (`Ctrl+D`): numbered URL box, history-depth dropdown (0, 5, 10, 20, 50, 100, All), a clock for the current month, queue rows, X, Retry, Detach from GitHub Source, and Restore Link. The dropdown and the clock sit on the help row and edit the selected public GitHub URL line. No selection leaves them inactive. That line is a Files row: bright accent on the band, a dark gap under it, and the URL on the text-box fill. One add row with `list-add-symbolic` sits under the last line. A line that is not at depth 0, or that has a chosen commit, shows a clock mark on its right. Each line clones with its own depth and snapshot. Days with a commit get the accent dot. Choosing a dotted day lists that day's commits. Choosing a row shows its message and becomes that line's snapshot. Clone is a separate press and pins that commit when it is not the tip. Changing month or day drops the previous request. One worker; catalog and archive jobs share it |
 | `clone_panel_tests.rs` | `clone_panel` dialog, action-bar, and detach/restore GTK tests (`#[cfg(test)]`) |
 | `clone_panel_live_tests.rs` | `clone_panel` live local-clone and `Clone from GitHub` sidebar group GTK tests (`#[cfg(test)]`) |
 | `clone_panel_join_queue_tests.rs` | `clone_panel` active-batch join-queue and retry GTK tests (`#[cfg(test)]`) |
@@ -65,9 +66,9 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `center_row_status.rs` | Status on Repository Center rows: work state beside the open button, and a check when the archive matches the latest commit and the tree is clean. Loaded in the background. Fixed width |
 | `center_search.rs` | Header search in Repository Center. Typed words narrow the lists, and matching archives appear under Archived. Accented letters stay in the box. On Archived Repositories the search stays inactive |
 | `github_auth.rs` | Sign-in and sign-out chrome, including the invalid-session toast. |
-| `history_list.rs` | History-tab windowed commit list and its file preview. |
+| `history_list.rs` | History-tab windowed commit list and its file preview. A linked clone, including a full history, shows Commit history and the depth dropdown. A higher step fetches parents. A lower step asks, then the list drops commits outside the new limit, including a drop to 0. Files and the pin stay. Cancel returns the dropdown. The clock opens the snapshot calendar and turns blue while a date is locked. |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
-| `library_picker.rs` | Repository Center overlay. Signed-in GitHub repositories are one section per owner, signed-in account first. Refresh keeps the selection. Search keeps keys. Sort and publish facts are `src/library/picker_facts.rs` |
+| `library_picker.rs` | Repository Center overlay. Signed-in GitHub repositories are one section per owner, signed-in account first. Refresh keeps the selection. Search keeps keys. Sort and publish facts are `src/library/picker_facts.rs`. Choose Snapshot Date sits above Detach from GitHub source. Detach only removes the link. Cancel leaves the link and the depth. |
 | `open_followup.rs` | `leave_center_and_account` closes Center, then the account page. `show_conflicts_tab` opens conflicts. `show_commit_tab` shows GitHub. Nothing is staged until that follow-up. |
 | `picker.rs` | Open Repository geometry, keyboard navigation, and the path-button label. |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
@@ -96,6 +97,18 @@ When adding, moving, or splitting a path here, follow [files.md](../../../kit/ru
 
 | Version | Notes |
 |---------|--------|
+| 1.1.294 | A locked snapshot turns the History clock blue. A clean linked clone shows that commit's date, with a padlock when the date is locked (2026-12-26) |
+| 1.1.293 | An empty snapshot date uses the newest loaded commit before it. The day mark is centered on the number. A lower history depth removes those rows (2026-12-26) |
+| 1.1.292 | The snapshot date dialog uses the 34px actions. A date confirms from the month page. Use current follows the source (2026-12-26) |
+| 1.1.291 | Commit history names the depth dropdown. The snapshot calendar locks a date from History and from Repository Management (2026-12-26) |
+| 1.1.290 | History uses the depth dropdown. A lower step hides commits outside the limit. Detach no longer sets depth (2026-12-26) |
+| 1.1.289 | The selected clone line is a Files row. The URL stays on the text-box fill (2026-12-26) |
+| 1.1.288 | The selected clone line is one quiet row plate. The URL keeps the normal text color (2026-12-26) |
+| 1.1.287 | The selected clone line is a full-width row band. One add row sits under the last line (2026-12-26) |
+| 1.1.283 | Choosing a dotted day lists that day's commits. Clone pins that snapshot when it is not the tip (2026-12-26) |
+| 1.1.282 | The clone URL row has a clock. It marks commit days in the visible month (2026-12-26) |
+| 1.1.281 | A pinned clone keeps Update from source and asks before leaving that snapshot (2026-12-26) |
+| 1.1.280 | The Clone from GitHub URL row has a history-depth dropdown. The selected step is 0 (2026-12-26) |
 | 1.1.279 | Clean… on the card menu deletes ignored files an archive would leave out (2026-12-19) |
 | 1.1.278 | A clean worktree keeps Clean beside Local branches. Copy summary places the path, branch, and last commit on the clipboard (2026-12-19) |
 | 1.1.277 | The header no longer has a Repository data control (2026-12-19) |

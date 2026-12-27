@@ -274,6 +274,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         sync_catalog_need: Rc::new(RefCell::new(None)),
         sync_check_gen: Rc::new(Cell::new(0)),
         sync_check_inflight: Rc::new(Cell::new(false)),
+        sync_check_cancel: Rc::new(RefCell::new(None)),
         sync_checked_path: Rc::new(RefCell::new(None)),
         publish_progress,
         about_box,
@@ -467,6 +468,20 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
 
+/// Stop the open repository's pull count.
+pub(crate) fn cancel_home_sync(reload: &HistoryReload) {
+    if let Some(flag) = reload.github_home.sync_check_cancel.borrow().as_ref() {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+fn arm_home_sync(reload: &HistoryReload) -> Arc<AtomicBool> {
+    cancel_home_sync(reload);
+    let flag = Arc::new(AtomicBool::new(false));
+    *reload.github_home.sync_check_cancel.borrow_mut() = Some(Arc::clone(&flag));
+    flag
+}
+
 /// Cover open / Ctrl+Shift+G. Not GitHub tab enter (ModeEnter).
 pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
     refresh_github_sync_check_now(reload, false);
@@ -522,15 +537,18 @@ pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool)
     let gen = reload.github_home.sync_check_gen.get().saturating_add(1);
     reload.github_home.sync_check_gen.set(gen);
     reload.github_home.sync_check_inflight.set(true);
+    let cancel = arm_home_sync(reload);
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
     let (tx, rx) = mpsc::channel();
     let failed_path = path.clone();
     std::thread::spawn(move || {
         let result = if is_linked_clone {
-            git::catalog_sync_facts_counted(&path, None).map_err(|err| err.to_string())
+            git::catalog_sync_facts_for_path_stoppable(&path, None, Some(&cancel))
+                .map_err(|err| err.to_string())
         } else {
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
+                git::catalog_sync_facts_for_path_stoppable(&path, auth, Some(&cancel))
+                    .map_err(|err| err.to_string())
             })
             .map_err(|err| github_https_failure_text(&err))
         };
@@ -588,8 +606,14 @@ fn apply_github_sync_check(
             paint_catalog_pull_push_if_open(reload, &path);
         }
         Err(err) => {
-            if crate::worktree::clone_record::read_clone_state(&path)
-                .is_some_and(|state| state.linked)
+            if github::github_git_error_is_cancelled(&err) {
+                sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+                return;
+            }
+            if path.is_dir()
+                && crate::worktree::clone_record::read_clone_state(&path)
+                    .is_some_and(|state| state.linked)
+                && github::github_clone_source_is_unreachable(&err)
             {
                 reload
                     .github_unreachable_clones
@@ -2523,7 +2547,9 @@ pub(crate) fn do_github_clone(
             .map(|_| dest.clone())
             .map_err(|err| github_https_failure_text(&err));
         match cloned {
-            Ok(path) => record_finished_clone(&busy, &slug_for_run, &path).map(|()| path),
+            Ok(path) => {
+                record_finished_clone(&busy, &slug_for_run, &path, None, false).map(|()| path)
+            }
             Err(err) => Err(err),
         }
     });
@@ -2878,8 +2904,8 @@ pub(crate) fn ensure_clone_owner(reload: &HistoryReload) -> Rc<super::clone_pane
         false,
     );
     let busy = Arc::clone(&reload.clone_record_busy);
-    bound.set_record(Arc::new(move |slug, dest| {
-        record_finished_clone(&busy, slug, dest)
+    bound.set_record(Arc::new(move |slug, dest, depth, pinned| {
+        record_finished_clone(&busy, slug, dest, depth, pinned)
     }));
     let landed = reload.clone();
     bound.set_on_landed(Rc::new(move |slug, dest| {
@@ -2941,6 +2967,8 @@ fn record_finished_clone(
     busy: &Arc<std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>>>,
     slug: &str,
     dest: &std::path::Path,
+    depth: Option<u64>,
+    pinned: bool,
 ) -> Result<(), String> {
     let Some((owner, name)) = slug.split_once('/') else {
         return Err("The clone source is not owner/name.".into());
@@ -2964,9 +2992,18 @@ fn record_finished_clone(
         about,
         stars,
     };
-    let recorded = crate::worktree::clone_record::record_clone(dest, &record)
-        .map(|_| ())
-        .map_err(|err| err.message().to_string());
+    let recorded = if pinned {
+        crate::worktree::clone_record::record_pinned_clone(dest, &record, depth)
+    } else {
+        match depth {
+            Some(depth) => {
+                crate::worktree::clone_record::record_limited_clone(dest, &record, depth)
+            }
+            None => crate::worktree::clone_record::record_clone(dest, &record),
+        }
+    }
+    .map(|_| ())
+    .map_err(|err| err.message().to_string());
     if let Ok(mut set) = busy.lock() {
         set.remove(dest);
     }

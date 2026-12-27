@@ -177,6 +177,7 @@ install_data(
   'icons/Adwaita/list/view-list-symbolic.svg',
   'icons/Adwaita/list/view-list-theme-symbolic.svg',
   'icons/Adwaita/view/view-more-symbolic.svg',
+  'icons/Adwaita/view/padlock-closed-symbolic.svg',
   'icons/Adwaita/view/view-pin-symbolic.svg',
   'icons/Adwaita/view/view-paged-symbolic.svg',
   'icons/Adwaita/view/view-restore-symbolic.svg',

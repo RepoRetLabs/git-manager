@@ -40,6 +40,9 @@
 //! redirect-disabled `GET /repos/{owner}/{name}/git/ref/heads/{branch}` to
 //! corroborate its same-fetch advertised OID. Unavailable evidence does not
 //! block Pull; plain and ineligible Pull routes do not make this request.
+//! The clone calendar asks which days in one month have a commit on the
+//! default branch, then which commits landed on the chosen day. That view
+//! is not stored under `.git-mgr/github/`.
 //! Tab enter does not. Picker match
 //! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
 //! slug compares (T1–T8). Push classify ([`github_publish_plan`]) uses local
@@ -56,8 +59,10 @@ mod cache;
 mod chrome;
 mod clone;
 mod clone_url;
+mod day;
 mod issue;
 mod license;
+mod month;
 mod oauth;
 mod panel;
 mod pull;
@@ -73,8 +78,10 @@ pub use cache::*;
 pub use chrome::*;
 pub use clone::*;
 pub use clone_url::*;
+pub use day::*;
 pub use issue::*;
 pub use license::*;
+pub use month::*;
 pub use oauth::*;
 pub use panel::*;
 pub use pull::*;

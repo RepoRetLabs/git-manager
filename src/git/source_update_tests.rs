@@ -406,17 +406,22 @@ fn source_update_refuses_changed_private_bytes_and_owned_lock() {
     assert!(apply_source_update(&plan, &Lookup(target)).is_err());
     fs::write(&path, bytes).unwrap();
     let index = fs::read(repo.path().join("index")).unwrap();
-    let result = apply_with_probe(&plan, &Lookup(target), &mut |stage| {
-        if stage == "prepared" {
-            fs::rename(
-                repo.path().join("index.lock"),
-                repo.path().join("our-displaced-index.lock"),
-            )
-            .unwrap();
-            fs::write(repo.path().join("index.lock"), b"another writer").unwrap();
-        }
-        Ok(())
-    });
+    let result = apply_with_probe(
+        &plan,
+        &Lookup(target),
+        &mut |stage| {
+            if stage == "prepared" {
+                fs::rename(
+                    repo.path().join("index.lock"),
+                    repo.path().join("our-displaced-index.lock"),
+                )
+                .unwrap();
+                fs::write(repo.path().join("index.lock"), b"another writer").unwrap();
+            }
+            Ok(())
+        },
+        &mut |_| {},
+    );
     assert!(result.is_err());
     assert_eq!(fs::read(repo.path().join("index")).unwrap(), index);
     assert_eq!(
@@ -436,13 +441,18 @@ fn source_update_failure_keeps_pending_and_backup() {
         let plan = preview_source_update(dir.path(), &observation)
             .unwrap()
             .unwrap();
-        let result = apply_with_probe(&plan, &Lookup(target), &mut |at| {
-            if at == stage {
-                Err(error("injected interruption"))
-            } else {
-                Ok(())
-            }
-        });
+        let result = apply_with_probe(
+            &plan,
+            &Lookup(target),
+            &mut |at| {
+                if at == stage {
+                    Err(error("injected interruption"))
+                } else {
+                    Ok(())
+                }
+            },
+            &mut |_| {},
+        );
         assert!(result.is_err(), "{stage}: no false success");
         let marker = fs::read(repo.path().join("git-manager").join(PENDING)).unwrap();
         let marker: serde_json::Value = serde_json::from_slice(&marker).unwrap();
@@ -529,13 +539,18 @@ fn source_update_manual_recovery_restores_original() {
         )
         .unwrap()
         .unwrap();
-        assert!(apply_with_probe(&plan, &Lookup(target), &mut |at| {
-            if at == stage {
-                Err(error("interruption"))
-            } else {
-                Ok(())
-            }
-        })
+        assert!(apply_with_probe(
+            &plan,
+            &Lookup(target),
+            &mut |at| {
+                if at == stage {
+                    Err(error("interruption"))
+                } else {
+                    Ok(())
+                }
+            },
+            &mut |_| {},
+        )
         .is_err());
         let private = repo.path().join("git-manager");
         let marker: serde_json::Value =
@@ -590,4 +605,218 @@ fn source_update_manual_recovery_restores_original() {
             .unwrap()
             .is_none());
     }
+}
+
+#[test]
+fn source_update_counts_each_saved_and_written_file() {
+    assert_eq!(source_update_waiting_copy(0, 0), "Updating from source…");
+    assert_eq!(source_update_waiting_copy(0, 1), "Updating 1 source file…");
+    assert_eq!(
+        source_update_waiting_copy(0, 1884),
+        "Updating 1884 source files…"
+    );
+    assert_eq!(
+        source_update_waiting_copy(1, 1),
+        "Updating 1 source commit, 1 source file…"
+    );
+    assert_eq!(
+        source_update_waiting_copy(1087, 1884),
+        "Updating 1087 source commits, 1884 source files…"
+    );
+    assert_eq!(
+        source_update_refused_copy(1087, "source attributes differ from the checkout: a/.gitattributes"),
+        "1087 source commits were not applied. source attributes differ from the checkout: a/.gitattributes"
+    );
+    assert_eq!(
+        source_update_refused_copy(1, "unsupported filter attribute: note.md"),
+        "1 source commit was not applied. unsupported filter attribute: note.md"
+    );
+    assert_eq!(
+        source_update_progress_copy(SourceUpdateProgress {
+            step: SourceUpdateStep::Recovery,
+            current: 2,
+            total: 4,
+        }),
+        "Saving recovery copy 2 / 4"
+    );
+    assert_eq!(
+        source_update_progress_copy(SourceUpdateProgress {
+            step: SourceUpdateStep::Files,
+            current: 1,
+            total: 1,
+        }),
+        "Writing source file 1 / 1"
+    );
+    assert_eq!(
+        source_update_progress_copy(SourceUpdateProgress {
+            step: SourceUpdateStep::Files,
+            current: 3,
+            total: 4,
+        }),
+        "Writing source files 3 / 4"
+    );
+    assert_eq!(source_update_fraction(0, 0), 0.0);
+    assert_eq!(source_update_fraction(1, 4), 0.25);
+
+    let (dir, repo, target) = fixture();
+    let plan = preview_source_update(
+        dir.path(),
+        &FetchObservation::for_test(&repo, "origin", target),
+    )
+    .unwrap()
+    .unwrap();
+    let recovery = plan.recovery_file_count();
+    let source = plan.source_file_count();
+    assert!(recovery >= 2);
+    assert!(source >= 2);
+    let mut ticks = Vec::new();
+    apply_source_update_reporting(&plan, &Lookup(target), &mut |tick| ticks.push(tick)).unwrap();
+    let saved: Vec<_> = ticks
+        .iter()
+        .filter(|tick| tick.step == SourceUpdateStep::Recovery)
+        .map(|tick| tick.current)
+        .collect();
+    let written: Vec<_> = ticks
+        .iter()
+        .filter(|tick| tick.step == SourceUpdateStep::Files)
+        .map(|tick| tick.current)
+        .collect();
+    assert_eq!(saved, (1..=recovery).collect::<Vec<_>>());
+    assert_eq!(written, (1..=source).collect::<Vec<_>>());
+    assert!(ticks.iter().all(|tick| match tick.step {
+        SourceUpdateStep::Recovery => tick.total == recovery,
+        SourceUpdateStep::Files => tick.total == source,
+    }));
+}
+
+/// `unchanged` puts the same `* -text` attributes file on the checkout and the source.
+/// Otherwise the source adds that file and the checkout does not have it.
+fn attributes_fixture(unchanged: bool) -> (tempfile::TempDir, Repository, Oid) {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = Repository::init(dir.path()).unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    fs::write(dir.path().join("shared"), b"original\n").unwrap();
+    if unchanged {
+        fs::write(dir.path().join(".gitattributes"), b"* -text\n").unwrap();
+    }
+    commit(&repo, "base");
+    let parent = repo.head().unwrap().peel_to_commit().unwrap();
+    let mut builder = repo.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+    builder
+        .insert("shared", repo.blob(b"source\n").unwrap(), 0o100644)
+        .unwrap();
+    if !unchanged {
+        builder
+            .insert(".gitattributes", repo.blob(b"* -text\n").unwrap(), 0o100644)
+            .unwrap();
+    }
+    let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+    let sig = git2::Signature::now("test", "test@example.invalid").unwrap();
+    let target = repo
+        .commit(None, &sig, &sig, "upstream", &tree, &[&parent])
+        .unwrap();
+    repo.remote("origin", "https://github.com/acme/app.git")
+        .unwrap();
+    repo.reference("refs/remotes/origin/main", target, false, "test")
+        .unwrap();
+    repo.find_branch("main", git2::BranchType::Local)
+        .unwrap()
+        .set_upstream(Some("origin/main"))
+        .unwrap();
+    clone_record::record_clone(
+        dir.path(),
+        &clone_record::CloneRecord {
+            source: GithubRepoRef {
+                owner: "acme".into(),
+                name: "app".into(),
+            },
+            about: None,
+            stars: None,
+        },
+    )
+    .unwrap();
+    drop(tree);
+    drop(builder);
+    drop(parent);
+    (dir, repo, target)
+}
+
+#[test]
+fn unchanged_text_off_attributes_allow_the_source_update() {
+    let (dir, repo, target) = attributes_fixture(true);
+    let plan = preview_source_update(
+        dir.path(),
+        &FetchObservation::for_test(&repo, "origin", target),
+    )
+    .expect("unchanged * -text attributes")
+    .expect("the source commit is still pending");
+    assert_eq!(plan.source_commit_count(), 1);
+    assert_eq!(
+        source_update_waiting_copy(plan.source_commit_count(), plan.source_file_count()),
+        "Updating 1 source commit, 2 source files…"
+    );
+}
+
+#[test]
+fn changed_attributes_name_the_commits_left_behind() {
+    let (dir, repo, target) = attributes_fixture(false);
+    let err = preview_source_update(
+        dir.path(),
+        &FetchObservation::for_test(&repo, "origin", target),
+    )
+    .expect_err("a new attributes file must stop the update");
+    assert_eq!(
+        err.message(),
+        "1 source commit was not applied. source attributes differ from the checkout: .gitattributes"
+    );
+}
+
+#[test]
+fn unchanged_filter_attribute_names_the_commits_left_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = Repository::init(dir.path()).unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    fs::write(dir.path().join("shared"), b"original\n").unwrap();
+    fs::write(dir.path().join("note.txt"), b"original\n").unwrap();
+    fs::write(dir.path().join(".gitattributes"), b"*.txt filter=example\n").unwrap();
+    commit(&repo, "base");
+    let parent = repo.head().unwrap().peel_to_commit().unwrap();
+    let mut builder = repo.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+    builder
+        .insert("shared", repo.blob(b"source\n").unwrap(), 0o100644)
+        .unwrap();
+    let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+    let sig = git2::Signature::now("test", "test@example.invalid").unwrap();
+    let target = repo
+        .commit(None, &sig, &sig, "upstream", &tree, &[&parent])
+        .unwrap();
+    repo.remote("origin", "https://github.com/acme/app.git")
+        .unwrap();
+    repo.reference("refs/remotes/origin/main", target, false, "test")
+        .unwrap();
+    repo.find_branch("main", git2::BranchType::Local)
+        .unwrap()
+        .set_upstream(Some("origin/main"))
+        .unwrap();
+    clone_record::record_clone(
+        dir.path(),
+        &clone_record::CloneRecord {
+            source: GithubRepoRef {
+                owner: "acme".into(),
+                name: "app".into(),
+            },
+            about: None,
+            stars: None,
+        },
+    )
+    .unwrap();
+    let err = preview_source_update(
+        dir.path(),
+        &FetchObservation::for_test(&repo, "origin", target),
+    )
+    .expect_err("a filter attribute must stop the update");
+    assert_eq!(
+        err.message(),
+        "1 source commit was not applied. unsupported filter attribute: note.txt"
+    );
 }

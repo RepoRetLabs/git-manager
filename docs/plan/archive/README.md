@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.57"
+version: "1.0.58"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-12-25"
+last_updated: "2026-12-27"
 ---
 
 # docs/plan/archive/
@@ -30,6 +30,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [clone-snapshot-v1](./clone-snapshot-v1/) | 2026-12-27 | [git-mgr-dir.md](../../project_build/git-mgr-dir.md) · [filed board](./clone-snapshot-v1/WORKBOARD.md) |
 | [git-mgr-pocket-v1](./git-mgr-pocket-v1/) | 2026-12-25 | [git-mgr-dir.md](../../project_build/git-mgr-dir.md) · [SECURITY.md](../../../SECURITY.md) · [filed board](./git-mgr-pocket-v1/WORKBOARD.md) |
 | [files-tree-v1](./files-tree-v1/) | 2026-12-25 | [SECURITY.md](../../../SECURITY.md) · [filed board](./files-tree-v1/WORKBOARD.md) |
 | [review-clean-v1](./review-clean-v1/) | 2026-12-19 | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |

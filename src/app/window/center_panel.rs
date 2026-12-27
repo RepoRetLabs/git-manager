@@ -238,10 +238,12 @@ pub(crate) fn snapshot_from_path(
     login: &str,
     repos: &[github::GithubRemoteRepo],
     facts: crate::git::CatalogSyncFacts,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<CatalogPanelSnapshot, String> {
     let status = crate::git::load_status(path).ok();
     let head = status.as_ref().map(RepoHeadFacts::from_status);
-    let class = super::repo_facts::classify_repo_sync(path, head, login, repos, Some(facts))?;
+    let class =
+        super::repo_facts::classify_repo_sync(path, head, login, repos, Some(facts), cancel)?;
     let catalog_need = if facts.counts_known {
         if facts.behind > 0 {
             Some(crate::git::CatalogUpdateNeed::Pull)

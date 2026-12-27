@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use adw::prelude::{AdwDialogExt, AlertDialogExt, PreferencesRowExt};
 use gtk::prelude::*;
@@ -520,7 +520,7 @@ fn finish_hooks_fill_library_toast_and_record() {
     crate::test_support::track_window(&bound.panel.window);
     let recorded = Arc::new(AtomicBool::new(false));
     let recorded_flag = Arc::clone(&recorded);
-    bound.set_record(Arc::new(move |slug, landed| {
+    bound.set_record(Arc::new(move |slug, landed, _depth, _pinned| {
         assert_eq!(slug, "o/app");
         assert!(landed.join(".git").exists(), "record runs after the clone");
         recorded_flag.store(true, Ordering::SeqCst);
@@ -868,4 +868,424 @@ fn linked_clone_populates_clone_group_card_and_right_panel() {
 
     crate::app::window::library_picker::close_github_catalog(&reload);
     window.set_visible(false);
+}
+
+struct GitDaemon {
+    child: std::process::Child,
+}
+
+impl Drop for GitDaemon {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn serve_git(root: &Path) -> (u16, GitDaemon) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("port");
+    let port = listener.local_addr().expect("addr").port();
+    drop(listener);
+    let mut child = std::process::Command::new("git")
+        .args([
+            "daemon",
+            "--reuseaddr",
+            &format!("--base-path={}", root.display()),
+            "--export-all",
+            "--listen=127.0.0.1",
+            &format!("--port={port}"),
+            &root.display().to_string(),
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("git daemon");
+    for _ in 0..50 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return (port, GitDaemon { child });
+        }
+        if child.try_wait().ok().flatten().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("git daemon did not listen on {port}");
+}
+
+fn commit_at(
+    repo: &git2::Repository,
+    subject: &str,
+    time: i64,
+    parent: Option<git2::Oid>,
+) -> git2::Oid {
+    let workdir = repo.workdir().expect("workdir");
+    std::fs::write(workdir.join("note.txt"), subject).expect("note");
+    let mut index = repo.index().expect("index");
+    index.add_path(Path::new("note.txt")).expect("add");
+    let tree_id = index.write_tree().expect("tree");
+    let tree = repo.find_tree(tree_id).expect("tree");
+    let sig = git2::Signature::new("A", "a@example.test", &git2::Time::new(time, 0)).expect("sig");
+    let parent_commit = parent.map(|oid| repo.find_commit(oid).expect("parent"));
+    let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
+    repo.commit(Some("HEAD"), &sig, &sig, subject, &tree, &parents)
+        .expect("commit")
+}
+
+fn history_source() -> tempfile::TempDir {
+    let src = tempfile::tempdir().expect("src");
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.initial_head("main");
+    let repo = git2::Repository::init_opts(src.path().join("src"), &opts).expect("init");
+    let oldest = commit_at(&repo, "oldest", 1_000_000_000, None);
+    let middle = commit_at(&repo, "middle", 1_000_000_100, Some(oldest));
+    let tip = commit_at(&repo, "tip", 1_000_000_200, Some(middle));
+    let oldest_commit = repo.find_commit(oldest).expect("oldest");
+    repo.branch("side", &oldest_commit, false).expect("side");
+    let tip_commit = repo.find_commit(tip).expect("tip");
+    repo.tag_lightweight("tip-tag", tip_commit.as_object(), false)
+        .expect("tag");
+    src
+}
+
+fn parent_len(repo: &git2::Repository) -> usize {
+    let Ok(mut commit) = repo.head().and_then(|head| head.peel_to_commit()) else {
+        return 0;
+    };
+    let mut count = 1usize;
+    while let Ok(parent) = commit.parent(0) {
+        commit = parent;
+        count += 1;
+    }
+    count
+}
+
+fn queue_depth(bound: &Rc<super::PanelQueue>, slug: &str, index: u32) {
+    bound.panel.window.present();
+    bound
+        .panel
+        .view
+        .buffer()
+        .set_text(&format!("https://github.com/{slug}"));
+    bound.panel.depth.set_selected(index);
+    assert_eq!(
+        bound.panel.history_depth(),
+        super::history_depth_choice(index)
+    );
+    bound.panel.clone.emit_clicked();
+}
+
+#[gtk::test]
+fn depth_choice_changes_the_clone_and_the_record() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tracked = crate::test_support::TestWindow::adopt(adw::Window::new().upcast());
+    tracked.present();
+    let src = history_source();
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let dst = tempfile::tempdir().expect("dst");
+    let root = dst.path().to_path_buf();
+    let bound = present_queue_panel(
+        &*tracked,
+        Rc::new(RefCell::new(CloneQueue::default())),
+        CloneSource {
+            url_for: Box::new(move |_| url.clone()),
+            dest_for: Box::new(move |slug| {
+                let name = slug.rsplit('/').next().unwrap_or(slug);
+                root.join(name)
+            }),
+        },
+        Arc::new(PublicFake),
+        |_| false,
+        true,
+    );
+    crate::test_support::track_window(&bound.panel.window);
+    let done = Arc::new(Mutex::new(Vec::<String>::new()));
+    let finished = Arc::clone(&done);
+    bound.set_record(Arc::new(move |slug, dest, depth, pinned| {
+        let (owner, name) = slug.split_once('/').expect("slug");
+        let record = crate::worktree::clone_record::CloneRecord {
+            source: crate::github::GithubRepoRef {
+                owner: owner.to_string(),
+                name: name.to_string(),
+            },
+            about: None,
+            stars: None,
+        };
+        let recorded = if pinned {
+            crate::worktree::clone_record::record_pinned_clone(dest, &record, depth)
+        } else {
+            match depth {
+                Some(depth) => {
+                    crate::worktree::clone_record::record_limited_clone(dest, &record, depth)
+                }
+                None => crate::worktree::clone_record::record_clone(dest, &record),
+            }
+        };
+        recorded.map_err(|err| err.message().to_string())?;
+        finished.lock().expect("done").push(slug.to_string());
+        Ok(())
+    }));
+
+    let wait = |slug: &str| {
+        let slug = slug.to_string();
+        crate::test_support::pump_until_for(
+            || format!("clone {slug}"),
+            20_000,
+            || done.lock().expect("done").iter().any(|item| item == &slug),
+        );
+    };
+
+    queue_depth(&bound, "o/zero", 0);
+    wait("o/zero");
+    queue_depth(&bound, "o/five", 1);
+    wait("o/five");
+    queue_depth(&bound, "o/all", 6);
+    wait("o/all");
+
+    let zero = dst.path().join("zero");
+    let repo = git2::Repository::open(&zero).expect("zero");
+    assert_eq!(parent_len(&repo), 1, "depth 0 keeps the tip only");
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&zero).expect("zero state");
+    assert_eq!(state.depth, Some(0));
+    assert!(!state.pinned);
+    assert_eq!(state.snapshot_subject.as_deref(), Some("tip"));
+
+    let five = dst.path().join("five");
+    let repo = git2::Repository::open(&five).expect("five");
+    assert_eq!(parent_len(&repo), 3, "depth 5 keeps the commits that exist");
+    assert!(repo.find_reference("refs/remotes/origin/side").is_err());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_err());
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&five).expect("five state");
+    assert_eq!(state.depth, Some(5));
+    assert!(!state.pinned);
+
+    let all = dst.path().join("all");
+    let repo = git2::Repository::open(&all).expect("all");
+    assert_eq!(parent_len(&repo), 3);
+    assert!(repo.find_reference("refs/remotes/origin/side").is_ok());
+    assert!(repo.find_reference("refs/tags/tip-tag").is_ok());
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&all).expect("all state");
+    assert_eq!(state.depth, None);
+    assert!(!state.pinned);
+}
+
+struct PinLookup {
+    day_marker: String,
+    sha: String,
+    tip: String,
+    day_stamp: String,
+    other_stamp: String,
+}
+
+impl crate::github::AnonymousLookup for PinLookup {
+    fn get_anonymous(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        let body = if url.contains("/commits?") {
+            if url.contains(&self.day_marker) {
+                format!(
+                    "[{},{}]",
+                    commit_body(&self.sha, "middle\n\nKept bytes.", &self.day_stamp),
+                    commit_body(&self.tip, "tip", &self.other_stamp)
+                )
+            } else {
+                format!("[{}]", commit_body(&self.sha, "middle", &self.day_stamp))
+            }
+        } else {
+            let full = url.trim_start_matches("https://api.github.com/repos/");
+            format!(r#"{{"full_name":"{full}","private":false,"default_branch":"main"}}"#)
+        };
+        Ok(crate::github::AnonResponse {
+            status: 200,
+            rate_limit_remaining: Some(40),
+            body,
+        })
+    }
+
+    fn get_anonymous_no_redirect(
+        &self,
+        url: &str,
+    ) -> Result<crate::github::AnonResponse, crate::github::GitHubError> {
+        self.get_anonymous(url)
+    }
+}
+
+fn commit_body(sha: &str, message: &str, date: &str) -> String {
+    let message = serde_json::to_string(message).expect("message");
+    format!(r#"{{"sha":"{sha}","commit":{{"message":{message},"committer":{{"date":"{date}"}}}}}}"#)
+}
+
+#[gtk::test]
+fn cloning_a_chosen_commit_checks_out_that_snapshot_and_pins_it() {
+    let _windows = crate::test_support::window_permit();
+    let _ = adw::init();
+    let tracked = crate::test_support::TestWindow::adopt(adw::Window::new().upcast());
+    tracked.present();
+    let src = history_source();
+    let source = git2::Repository::open(src.path().join("src")).expect("source");
+    let mut walk = source.revwalk().expect("walk");
+    walk.push_head().expect("head");
+    let mut tip = None;
+    let mut middle = None;
+    for oid in walk {
+        let oid = oid.expect("oid");
+        let commit = source.find_commit(oid).expect("commit");
+        match commit.summary() {
+            Some("tip") => tip = Some(oid),
+            Some("middle") => middle = Some(oid),
+            _ => {}
+        }
+    }
+    let tip = tip.expect("tip");
+    let middle = middle.expect("middle");
+    {
+        let mut config = source.config().expect("config");
+        config
+            .set_bool("uploadpack.allowReachableSHA1InWant", true)
+            .expect("reachable");
+        config
+            .set_bool("uploadpack.allowTipSHA1InWant", true)
+            .expect("tip sha");
+    }
+    drop(source);
+    let (port, _daemon) = serve_git(src.path());
+    let url = format!("git://127.0.0.1:{port}/src");
+    let dst = tempfile::tempdir().expect("dst");
+    let root = dst.path().to_path_buf();
+    let now = gtk::glib::DateTime::now_local().expect("now");
+    let (year, month) = (now.year(), now.month());
+    let (since, until) = super::day_bounds(year, month, 3).expect("bounds");
+    let day_url = crate::github::day_commits_url(
+        &crate::github::GithubRepoRef {
+            owner: "o".into(),
+            name: "pin".into(),
+        },
+        "main",
+        &since,
+        &until,
+        1,
+    )
+    .expect("day url");
+    let day_marker = day_url
+        .split("since=")
+        .nth(1)
+        .and_then(|rest| rest.split('&').next())
+        .expect("since")
+        .to_string();
+    let day_stamp = gtk::glib::DateTime::from_local(year, month, 3, 12, 0, 0.0)
+        .expect("day")
+        .to_utc()
+        .expect("utc")
+        .format_iso8601()
+        .expect("stamp")
+        .to_string();
+    let other_stamp = gtk::glib::DateTime::from_local(year, month, 4, 12, 0, 0.0)
+        .expect("other")
+        .to_utc()
+        .expect("utc")
+        .format_iso8601()
+        .expect("stamp")
+        .to_string();
+    let bound = present_queue_panel(
+        &*tracked,
+        Rc::new(RefCell::new(CloneQueue::default())),
+        CloneSource {
+            url_for: Box::new(move |_| url.clone()),
+            dest_for: Box::new(move |slug| {
+                let name = slug.rsplit('/').next().unwrap_or(slug);
+                root.join(name)
+            }),
+        },
+        Arc::new(PinLookup {
+            day_marker,
+            sha: middle.to_string(),
+            tip: tip.to_string(),
+            day_stamp,
+            other_stamp,
+        }),
+        |_| false,
+        true,
+    );
+    crate::test_support::track_window(&bound.panel.window);
+    let done = Arc::new(AtomicBool::new(false));
+    let finished = Arc::clone(&done);
+    bound.set_record(Arc::new(move |slug, dest, depth, pinned| {
+        assert_eq!(slug, "o/pin");
+        assert_eq!(depth, Some(0));
+        assert!(pinned);
+        let record = crate::worktree::clone_record::CloneRecord {
+            source: crate::github::GithubRepoRef {
+                owner: "o".into(),
+                name: "pin".into(),
+            },
+            about: None,
+            stars: None,
+        };
+        crate::worktree::clone_record::record_pinned_clone(dest, &record, depth)
+            .map_err(|err| err.message().to_string())?;
+        finished.store(true, Ordering::SeqCst);
+        Ok(())
+    }));
+    bound
+        .panel
+        .view
+        .buffer()
+        .set_text("https://github.com/o/pin");
+    bound.panel.clock.emit_clicked();
+    crate::test_support::pump_until_for(
+        || "day dot".to_string(),
+        5_000,
+        || {
+            bound
+                .panel
+                .month_dot(3)
+                .is_some_and(|dot| dot.property::<bool>("visible"))
+        },
+    );
+    bound.panel.choose_day(3);
+    crate::test_support::pump_until_for(
+        || "day row".to_string(),
+        5_000,
+        || {
+            bound.panel.day_list.row_at_index(0).is_some()
+                && bound.panel.day_list.row_at_index(1).is_none()
+        },
+    );
+    let row = bound.panel.day_list.row_at_index(0).expect("row");
+    bound.panel.day_list.select_row(Some(&row));
+    assert_eq!(
+        bound.panel.day_message.label().as_str(),
+        "middle\n\nKept bytes."
+    );
+    assert!(
+        !dst.path().join("pin").exists(),
+        "the selection writes nothing until Clone"
+    );
+    bound.panel.clone.emit_clicked();
+    crate::test_support::pump_until_for(
+        || "pinned clone".to_string(),
+        20_000,
+        || done.load(Ordering::SeqCst),
+    );
+    let dest = dst.path().join("pin");
+    assert_eq!(
+        std::fs::read_to_string(dest.join("note.txt")).expect("note"),
+        "middle"
+    );
+    let repo = git2::Repository::open(&dest).expect("repo");
+    assert_eq!(repo.head().unwrap().target(), Some(middle));
+    assert_eq!(parent_len(&repo), 1, "depth 0 stores that commit only");
+    assert!(repo.find_commit(tip).is_err());
+    drop(repo);
+    let state = crate::worktree::clone_record::read_clone_state(&dest).expect("state");
+    assert!(state.pinned);
+    assert_eq!(state.depth, Some(0));
+    assert_eq!(state.base, Some(middle));
+    assert_eq!(state.snapshot_subject.as_deref(), Some("middle"));
 }

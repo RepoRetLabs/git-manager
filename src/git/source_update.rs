@@ -128,10 +128,19 @@ fn target_files(
     Ok(result)
 }
 
+/// A stored depth keeps the shallow file after Detach. Restore runs while the
+/// link is still off, so the check follows the recorded depth, not the link.
+fn recorded_depth_allows_shallow(repo: &Repository) -> bool {
+    repo.workdir().is_some_and(|dir| {
+        clone_record::read_clone_state(dir).is_some_and(|state| state.depth.is_some())
+    })
+}
+
 fn require_supported(repo: &Repository) -> Result<(), git2::Error> {
+    let depth_limited = recorded_depth_allows_shallow(repo);
     if repo.is_bare()
         || repo.is_worktree()
-        || repo.is_shallow()
+        || (repo.is_shallow() && !depth_limited)
         || repo.state() != git2::RepositoryState::Clean
     {
         return Err(error("source replacement requires a complete ordinary worktree without an active Git operation"));
@@ -146,7 +155,11 @@ fn require_supported(repo: &Repository) -> Result<(), git2::Error> {
     if partial {
         return Err(error("partial or promisor repositories are unsupported"));
     }
-    super::validate_backup_objects(repo)?;
+    if depth_limited {
+        super::divergence::validate_backup_objects_allowing_recorded_depth(repo)?;
+    } else {
+        super::validate_backup_objects(repo)?;
+    }
     for key in ["core.sparseCheckout", "extensions.worktreeConfig"] {
         match config.get_bool(key) {
             Ok(true) => return Err(error(format!("unsupported configuration: {key}"))),
@@ -276,6 +289,8 @@ pub struct SourceUpdatePlan {
     pub(crate) target: Oid,
     pub(crate) source: String,
     pub(crate) local_commits: usize,
+    /// Commits on the source tip that are not in the checkout.
+    source_commits: usize,
     pub(crate) overwritten: Vec<String>,
     pub(crate) local_only: Vec<String>,
     pub(crate) staged_changes: Vec<String>,
@@ -297,6 +312,7 @@ impl std::fmt::Debug for SourceUpdatePlan {
             .field("target", &self.target)
             .field("source", &self.source)
             .field("local_commits", &self.local_commits)
+            .field("source_commits", &self.source_commits)
             .field("overwritten_count", &self.overwritten.len())
             .field("local_only_count", &self.local_only.len())
             .field("staged_count", &self.staged_changes.len())
@@ -304,11 +320,165 @@ impl std::fmt::Debug for SourceUpdatePlan {
     }
 }
 
+impl SourceUpdatePlan {
+    /// Source files this update writes into the worktree.
+    #[must_use]
+    pub(crate) fn source_file_count(&self) -> usize {
+        self.target_files.len()
+    }
+
+    /// Worktree files copied into the recovery folder before those writes.
+    #[must_use]
+    pub(crate) fn recovery_file_count(&self) -> usize {
+        self.files.len()
+    }
+
+    /// Source commits this update brings in.
+    #[must_use]
+    pub(crate) fn source_commit_count(&self) -> usize {
+        self.source_commits
+    }
+}
+
+const COMMIT_COUNT_CAP: usize = 100_000;
+
+/// Commits reachable from `tip` and not from `hide`, capped at [`COMMIT_COUNT_CAP`] plus one.
+fn counted_commits(repo: &Repository, tip: Oid, hide: Oid) -> Result<usize, git2::Error> {
+    if tip == hide {
+        return Ok(0);
+    }
+    let mut walk = repo.revwalk()?;
+    walk.push(tip)?;
+    walk.hide(hide)?;
+    let mut count = 0usize;
+    for oid in walk {
+        oid?;
+        count += 1;
+        if count > COMMIT_COUNT_CAP {
+            break;
+        }
+    }
+    Ok(count)
+}
+
+/// The target attributes blob is the checkout blob, on the commit and on disk.
+fn attributes_match_checkout(
+    head_tree: &git2::Tree<'_>,
+    workdir: &Path,
+    path: &str,
+    oid: Oid,
+) -> Result<bool, git2::Error> {
+    let entry = match head_tree.get_path(Path::new(path)) {
+        Ok(entry) => entry,
+        Err(err) if err.code() == git2::ErrorCode::NotFound => return Ok(false),
+        Err(err) => return Err(err),
+    };
+    if entry.kind() != Some(git2::ObjectType::Blob) || entry.id() != oid {
+        return Ok(false);
+    }
+    let bytes = match std::fs::read(workdir.join(path)) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(error(err)),
+    };
+    Ok(Oid::hash_object(git2::ObjectType::Blob, &bytes)? == oid)
+}
+
+/// One counted step of a source update. The totals are known before it starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SourceUpdateStep {
+    /// Recovery copy of the current worktree files.
+    Recovery,
+    /// Replacement of each source file.
+    Files,
+}
+
+/// How far one step has written. `current` runs from 1 through `total`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SourceUpdateProgress {
+    pub step: SourceUpdateStep,
+    pub current: usize,
+    pub total: usize,
+}
+
+/// Opening line. Names the source commits and the source-file count.
+#[must_use]
+pub(crate) fn source_update_waiting_copy(source_commits: usize, source_files: usize) -> String {
+    let commits = match source_commits {
+        0 => None,
+        1 => Some("1 source commit".to_string()),
+        n if n > COMMIT_COUNT_CAP => Some("100000+ source commits".to_string()),
+        n => Some(format!("{n} source commits")),
+    };
+    match (commits, source_files) {
+        (None, 0) => "Updating from source…".to_string(),
+        (None, 1) => "Updating 1 source file…".to_string(),
+        (None, n) => format!("Updating {n} source files…"),
+        (Some(commits), 0) => format!("Updating {commits}…"),
+        (Some(commits), 1) => format!("Updating {commits}, 1 source file…"),
+        (Some(commits), n) => format!("Updating {commits}, {n} source files…"),
+    }
+}
+
+/// Refusal line. Names how many source commits stayed on the source.
+#[must_use]
+pub(crate) fn source_update_refused_copy(behind: usize, detail: &str) -> String {
+    if behind == 0 {
+        return detail.to_string();
+    }
+    let commits = if behind > COMMIT_COUNT_CAP {
+        "100000+ source commits were not applied".to_string()
+    } else if behind == 1 {
+        "1 source commit was not applied".to_string()
+    } else {
+        format!("{behind} source commits were not applied")
+    };
+    format!("{commits}. {detail}")
+}
+
+/// Bar text for one finished file in the recovery copy or the source write.
+#[must_use]
+pub(crate) fn source_update_progress_copy(progress: SourceUpdateProgress) -> String {
+    let SourceUpdateProgress {
+        step,
+        current,
+        total,
+    } = progress;
+    match step {
+        SourceUpdateStep::Recovery => format!("Saving recovery copy {current} / {total}"),
+        SourceUpdateStep::Files => {
+            let word = if total == 1 { "file" } else { "files" };
+            format!("Writing source {word} {current} / {total}")
+        }
+    }
+}
+
+/// Fraction of recovery files plus source files. An empty plan stays at 0.
+#[must_use]
+pub(crate) fn source_update_fraction(done: usize, overall: usize) -> f64 {
+    if overall == 0 {
+        0.0
+    } else {
+        (done as f64 / overall as f64).clamp(0.0, 1.0)
+    }
+}
+
+/// Test helper. The window uses [`apply_source_update_reporting`].
+#[cfg(test)]
 pub(crate) fn apply_source_update(
     plan: &SourceUpdatePlan,
     lookup: &(impl crate::github::AnonymousLookup + ?Sized),
 ) -> Result<PathBuf, String> {
-    apply_with_probe(plan, lookup, &mut |_| Ok(()))
+    apply_source_update_reporting(plan, lookup, &mut |_| {})
+}
+
+/// Apply a confirmed source update. `progress` runs after each saved or written file.
+pub(crate) fn apply_source_update_reporting(
+    plan: &SourceUpdatePlan,
+    lookup: &(impl crate::github::AnonymousLookup + ?Sized),
+    progress: &mut impl FnMut(SourceUpdateProgress),
+) -> Result<PathBuf, String> {
+    apply_with_probe(plan, lookup, &mut |_| Ok(()), progress)
 }
 
 fn create_dir_mode(parent: &File, name: &str, mode: u32) -> Result<File, git2::Error> {
@@ -472,6 +642,7 @@ fn apply_with_probe(
     plan: &SourceUpdatePlan,
     lookup: &(impl crate::github::AnonymousLookup + ?Sized),
     probe: &mut impl FnMut(&str) -> Result<(), git2::Error>,
+    progress: &mut impl FnMut(SourceUpdateProgress),
 ) -> Result<PathBuf, String> {
     let mut backup_path = None;
     let mut inner = || -> Result<PathBuf, git2::Error> {
@@ -519,8 +690,14 @@ fn apply_with_probe(
                 .unwrap_or(plan.clone.body().as_bytes()),
         )?;
         let disk_backup = create_dir(&backup, "disk")?;
-        for (path, file) in &plan.files {
+        let recovery_total = plan.files.len();
+        for (index, (path, file)) in plan.files.iter().enumerate() {
             save_path(&disk_backup, path, &file.bytes)?;
+            progress(SourceUpdateProgress {
+                step: SourceUpdateStep::Recovery,
+                current: index + 1,
+                total: recovery_total,
+            });
         }
         let staged = create_dir(&backup, "staged")?;
         let index = repo.index()?;
@@ -592,7 +769,8 @@ fn apply_with_probe(
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
             .open(&plan.workdir)
             .map_err(error)?;
-        for (path, (oid, mode)) in &plan.target_files {
+        let source_total = plan.target_files.len();
+        for (index, (path, (oid, mode))) in plan.target_files.iter().enumerate() {
             lock.verify(&repo).map_err(error)?;
             let (parent, name) = nested_parent(&worktree, path, true, 0o755)?;
             let actual = read_file(&parent, &name, FILE_LIMIT, true).map_err(error)?;
@@ -608,6 +786,11 @@ fn apply_with_probe(
             }
             file.sync_all().map_err(error)?;
             rename_at(&parent, &temp, &parent, &name)?;
+            progress(SourceUpdateProgress {
+                step: SourceUpdateStep::Files,
+                current: index + 1,
+                total: source_total,
+            });
             probe("file")?;
         }
         let actual = scan_disk(&plan.workdir)?;
@@ -625,7 +808,8 @@ fn apply_with_probe(
         index_lock.install(&target_bytes).map_err(error)?;
         probe("index")?;
         let mut clone = plan.clone.clone();
-        clone.base = Some(plan.target);
+        let tip = repo.find_commit(plan.target)?;
+        clone_record::note_fetched_tip(&mut clone, &tip);
         lock.verify(&repo).map_err(error)?;
         clone_record::write_private_state(&plan.workdir, &clone).map_err(error)?;
         private.sync_all().map_err(error)?;
@@ -755,6 +939,8 @@ pub(crate) fn preview_source_update(
     let clone_bytes = private_clone_bytes(&repo)?;
     let files = scan_disk(workdir)?;
     let target_files = target_files(&repo, target)?;
+    let head_tree = repo.find_commit(original)?.tree()?;
+    let source_commits = counted_commits(&repo, target, original)?;
     let mut overwritten = Vec::new();
     for (path, (oid, mode)) in &target_files {
         let rel = Path::new(path);
@@ -771,9 +957,12 @@ pub(crate) fn preview_source_update(
         if files.keys().any(|p| p.starts_with(&format!("{path}/"))) || workdir.join(path).is_dir() {
             return Err(error(format!("file/directory collision: {path}")));
         }
-        if path.split('/').any(|p| p == ".gitattributes") {
-            return Err(error(format!(
-                "source attributes require an unsupported checkout: {path}"
+        if path.split('/').any(|part| part == ".gitattributes")
+            && !attributes_match_checkout(&head_tree, workdir, path, *oid)?
+        {
+            return Err(error(source_update_refused_copy(
+                source_commits,
+                &format!("source attributes differ from the checkout: {path}"),
             )));
         }
         for attr in [
@@ -792,7 +981,10 @@ pub(crate) fn preview_source_update(
                 )?),
                 git2::AttrValue::Unspecified | git2::AttrValue::False
             ) {
-                return Err(error(format!("unsupported {attr} attribute: {path}")));
+                return Err(error(source_update_refused_copy(
+                    source_commits,
+                    &format!("unsupported {attr} attribute: {path}"),
+                )));
             }
         }
         let matches = files.get(path).is_some_and(|f| {
@@ -821,16 +1013,9 @@ pub(crate) fn preview_source_update(
     if original == target && overwritten.is_empty() && !index_differs {
         return Ok(None);
     }
-    let mut walk = repo.revwalk()?;
-    walk.push(original)?;
-    walk.hide(target)?;
-    let mut local_commits = 0;
-    for oid in walk {
-        oid?;
-        local_commits += 1;
-        if local_commits > 100_000 {
-            return Err(error("local history exceeds comparison limit"));
-        }
+    let local_commits = counted_commits(&repo, original, target)?;
+    if local_commits > COMMIT_COUNT_CAP {
+        return Err(error("local history exceeds comparison limit"));
     }
     let git = git_root.metadata().map_err(error)?;
     let disk = std::fs::symlink_metadata(workdir).map_err(error)?;
@@ -840,6 +1025,7 @@ pub(crate) fn preview_source_update(
         target,
         source: clone.record.source.slug(),
         local_commits,
+        source_commits,
         overwritten,
         local_only,
         staged_changes,

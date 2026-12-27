@@ -46,6 +46,7 @@ pub(crate) mod repo_panel;
 pub(crate) mod repo_watch;
 pub(crate) mod session;
 pub(crate) mod session_bind;
+pub(crate) mod snapshot_calendar;
 #[cfg(test)]
 pub(crate) use session_bind::menu_host_child_position;
 pub(crate) mod island;
@@ -97,6 +98,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("tools_host.rs"),
     include_str!("island.rs"),
     include_str!("history_list.rs"),
+    include_str!("snapshot_calendar.rs"),
     include_str!("repo_watch.rs"),
     include_str!("staged_chooser.rs"),
     include_str!("sync_chain.rs"),
@@ -370,6 +372,12 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let github_home = build_github_home_pane();
     let changes = build_changes_pane(&scrolled, &changes_pending);
+    let (history_row, history_depth, history_snapshot) = history_depth_control();
+    scrolled
+        .parent()
+        .and_then(|widget| widget.downcast::<gtk::Box>().ok())
+        .expect("history page")
+        .append(&history_row);
     changes
         .github_cover_stack
         .add_named(&github_home.account_scroll, Some("github"));
@@ -826,6 +834,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         history_window_lock: Rc::new(Cell::new(false)),
         history_tx: history_tx.clone(),
         history_gen: Rc::new(Cell::new(0)),
+        history_cancel: Rc::new(RefCell::new(None)),
+        history_depth: history_depth.clone(),
+        history_depth_busy: Rc::new(Cell::new(false)),
+        history_depth_hold: Rc::new(Cell::new(false)),
+        history_depth_prompt: Rc::new(Cell::new(false)),
+        history_snapshot: history_snapshot.clone(),
+        history_snapshot_busy: Rc::new(Cell::new(false)),
+        history_snapshot_open: Rc::new(Cell::new(false)),
         history_exhausted: Rc::new(Cell::new(true)),
         history_inflight: Rc::new(Cell::new(false)),
         history_drain: Rc::new(RefCell::new(None)),
@@ -951,6 +967,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_unreachable_clones: Rc::new(RefCell::new(HashSet::new())),
         github_catalog_sync_gen: Rc::new(Cell::new(0)),
         github_catalog_sync_inflight: Rc::new(RefCell::new(None)),
+        github_catalog_sync_cancel: Rc::new(RefCell::new(None)),
         github_catalog_sync_pending: Rc::new(RefCell::new(None)),
         github_catalog_sync_facts: Rc::new(RefCell::new(HashMap::new())),
         center_row_status: Rc::new(RefCell::new(Vec::new())),

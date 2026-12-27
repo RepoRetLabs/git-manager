@@ -546,6 +546,258 @@ pub fn clone_public_anonymous(
     clone_with(url, dest, CloneAccess::Anonymous, progress, cancelled)
 }
 
+/// Default history step on the clone URL row. `0` is the snapshot and no parents.
+pub const LINKED_PUBLIC_CLONE_DEPTH: u64 = 0;
+
+/// `file://` cannot shallow-fetch. http(s) and `git://` can.
+#[must_use]
+pub fn shallow_clone_url(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://") || url.starts_with("git://")
+}
+
+/// A clone checked out at one commit. `pinned` is true when that commit is
+/// not the default-branch tip at clone time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SnapshotClone {
+    pub pinned: bool,
+}
+
+/// Public clone of one commit. `depth` `Some(n)` fetches that commit plus `n`
+/// parents and no other branch. `None`, and a URL that cannot shallow-fetch,
+/// fetches the full history and then checks that commit out.
+pub fn clone_public_snapshot(
+    url: &str,
+    dest: &Path,
+    sha: &str,
+    depth: Option<u64>,
+    progress: Option<&CloneProgressSlot>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<SnapshotClone, git2::Error> {
+    if !snapshot_sha_ok(sha) {
+        return Err(git2::Error::from_str("snapshot commit is not a commit id"));
+    }
+    let sha = sha.to_ascii_lowercase();
+    match depth {
+        Some(depth) if shallow_clone_url(url) => {
+            clone_snapshot_shallow(url, dest, &sha, depth, progress, cancelled)
+        }
+        _ => {
+            clone_public_anonymous(url, dest, progress, cancelled)?;
+            finish_snapshot(dest, None, &sha, cancelled)
+        }
+    }
+}
+
+fn snapshot_sha_ok(sha: &str) -> bool {
+    sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn clone_snapshot_shallow(
+    url: &str,
+    dest: &Path,
+    sha: &str,
+    depth: u64,
+    progress: Option<&CloneProgressSlot>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<SnapshotClone, git2::Error> {
+    if url.is_empty() {
+        return Err(git2::Error::from_str("clone URL is empty"));
+    }
+    if dest.exists() {
+        return Err(git2::Error::from_str("destination already exists"));
+    }
+    if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+        return Err(git2::Error::from_str("clone cancelled"));
+    }
+    let branch = default_branch_short(url)?;
+    let fetch_depth = linked_fetch_depth(depth)?;
+    fs::create_dir(dest).map_err(|err| {
+        git2::Error::from_str(&format!("cannot reserve clone destination: {err}"))
+    })?;
+    let reserved = fs::symlink_metadata(dest).map_err(|err| {
+        git2::Error::from_str(&format!("cannot inspect clone destination: {err}"))
+    })?;
+    match fetch_snapshot(dest, url, &branch, sha, fetch_depth, progress, cancelled) {
+        Ok(()) => {
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return Err(cleanup_failed_clone(
+                    dest,
+                    &reserved,
+                    git2::Error::from_str("clone cancelled"),
+                ));
+            }
+            finish_snapshot(dest, Some(&branch), sha, cancelled)
+                .map_err(|err| cleanup_failed_clone(dest, &reserved, err))
+        }
+        Err(err) => {
+            let reason = if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                git2::Error::from_str("clone cancelled")
+            } else {
+                err
+            };
+            Err(cleanup_failed_clone(dest, &reserved, reason))
+        }
+    }
+}
+
+fn fetch_snapshot(
+    dest: &Path,
+    url: &str,
+    branch: &str,
+    sha: &str,
+    depth: i32,
+    progress: Option<&CloneProgressSlot>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(), git2::Error> {
+    let repo = git2::Repository::init(dest)?;
+    let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+    repo.remote_with_fetch("origin", url, &spec)?;
+    let mut remote = repo.find_remote("origin")?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(move |_url, _username, _allowed| {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return Err(git2::Error::from_str("clone cancelled"));
+        }
+        Err(git2::Error::new(
+            git2::ErrorCode::Auth,
+            git2::ErrorClass::Http,
+            ANON_CLONE_REFUSED,
+        ))
+    });
+    if let Some(slot) = progress {
+        callbacks.transfer_progress(move |stats| {
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return false;
+            }
+            slot.publish(progress_from_transfer(stats));
+            true
+        });
+    }
+    let mut options = git2::FetchOptions::new();
+    options.depth(depth);
+    options.download_tags(git2::AutotagOption::None);
+    options.remote_callbacks(callbacks);
+    let pin = format!("{sha}:refs/remotes/origin/{branch}");
+    remote.fetch(&[&pin], Some(&mut options), Some("snapshot"))?;
+    Ok(())
+}
+
+/// Check `sha` out on `branch`, or on the branch HEAD already names.
+/// `pinned` follows the advertised tip.
+fn finish_snapshot(
+    dest: &Path,
+    branch: Option<&str>,
+    sha: &str,
+    cancelled: Option<&AtomicBool>,
+) -> Result<SnapshotClone, git2::Error> {
+    if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+        return Err(git2::Error::from_str("clone cancelled"));
+    }
+    let repo = git2::Repository::open(dest)?;
+    let oid = git2::Oid::from_str(sha)?;
+    let commit = repo
+        .find_commit(oid)
+        .map_err(|_| git2::Error::from_str("snapshot commit is not in the clone"))?;
+    let branch = match branch {
+        Some(branch) => branch.to_string(),
+        None => {
+            let head = repo.head()?;
+            if !head.is_branch() {
+                return Err(git2::Error::from_str("snapshot clone has no branch"));
+            }
+            head.shorthand()
+                .ok_or_else(|| git2::Error::from_str("snapshot clone has no branch"))?
+                .to_string()
+        }
+    };
+    let local = format!("refs/heads/{branch}");
+    let already = repo
+        .find_reference(&local)
+        .ok()
+        .and_then(|reference| reference.target())
+        == Some(oid)
+        && repo.head().ok().and_then(|head| head.target()) == Some(oid);
+    if !already {
+        if repo.find_reference(&local).is_ok() {
+            let mut reference = repo.find_reference(&local)?;
+            reference.set_target(oid, "snapshot")?;
+        } else {
+            repo.branch(&branch, &commit, false)?;
+        }
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().disable_filters(true);
+        repo.checkout_tree(commit.as_object(), Some(&mut checkout))?;
+        repo.set_head(&local)?;
+        let mut config = repo.config()?;
+        config.set_str(&format!("branch.{branch}.remote"), "origin")?;
+        config.set_str(&format!("branch.{branch}.merge"), &local)?;
+    }
+    let tip = advertised_branch_oid(&repo, &branch)?;
+    Ok(SnapshotClone { pinned: oid != tip })
+}
+
+fn advertised_branch_oid(repo: &git2::Repository, branch: &str) -> Result<git2::Oid, git2::Error> {
+    let mut remote = repo.find_remote("origin")?;
+    remote.connect(git2::Direction::Fetch)?;
+    let want = format!("refs/heads/{branch}");
+    let oid = remote
+        .list()?
+        .iter()
+        .find(|head| head.name() == want)
+        .map(|head| head.oid());
+    remote.disconnect()?;
+    oid.ok_or_else(|| git2::Error::from_str("default branch is not advertised"))
+}
+
+/// Public clone at a stored history depth. `None` is a full fetch.
+/// A depth on a `file://` URL stays a full fetch.
+pub fn clone_public_at_depth(
+    url: &str,
+    dest: &Path,
+    depth: Option<u64>,
+    progress: Option<&CloneProgressSlot>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<PathBuf, git2::Error> {
+    match depth {
+        Some(depth) if shallow_clone_url(url) => {
+            clone_public_limited(url, dest, depth, progress, cancelled)
+        }
+        _ => clone_public_anonymous(url, dest, progress, cancelled),
+    }
+}
+
+/// libgit2 fetch depth for a stored parent count. `0` fetches the tip only.
+pub fn linked_fetch_depth(stored: u64) -> Result<i32, git2::Error> {
+    let commits = stored
+        .checked_add(1)
+        .ok_or_else(|| git2::Error::from_str("clone depth is too large"))?;
+    i32::try_from(commits).map_err(|_| git2::Error::from_str("clone depth is too large"))
+}
+
+/// Public clone of the default branch at a stored history depth. No tags.
+/// `depth` 0 keeps the tip commit and no parents.
+pub fn clone_public_limited(
+    url: &str,
+    dest: &Path,
+    depth: u64,
+    progress: Option<&CloneProgressSlot>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<PathBuf, git2::Error> {
+    clone_with_history(
+        url,
+        dest,
+        CloneAccess::Anonymous,
+        CloneHistory::Limited(depth),
+        progress,
+        cancelled,
+    )
+}
+
+enum CloneHistory {
+    Full,
+    Limited(u64),
+}
+
 #[derive(Clone, Copy)]
 enum CloneAccess<'a> {
     Account(Option<&'a super::HttpsPlaintextAuth>),
@@ -559,7 +811,27 @@ fn clone_with(
     progress: Option<&CloneProgressSlot>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
-    clone_with_before_start(url, dest, access, progress, cancelled, || {}, || {})
+    clone_with_history(url, dest, access, CloneHistory::Full, progress, cancelled)
+}
+
+fn clone_with_history(
+    url: &str,
+    dest: &Path,
+    access: CloneAccess<'_>,
+    history: CloneHistory,
+    progress: Option<&CloneProgressSlot>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<PathBuf, git2::Error> {
+    clone_with_before_start(
+        url,
+        dest,
+        access,
+        history,
+        progress,
+        cancelled,
+        || {},
+        || {},
+    )
 }
 
 #[cfg(test)]
@@ -573,6 +845,7 @@ pub(super) fn clone_public_before_start_for_test(
         url,
         dest,
         CloneAccess::Anonymous,
+        CloneHistory::Full,
         None,
         None,
         before_start,
@@ -584,6 +857,7 @@ fn clone_with_before_start(
     url: &str,
     dest: &Path,
     access: CloneAccess<'_>,
+    history: CloneHistory,
     progress: Option<&CloneProgressSlot>,
     cancelled: Option<&AtomicBool>,
     before_start: impl FnOnce(),
@@ -633,8 +907,28 @@ fn clone_with_before_start(
             true
         });
     }
+    let limited = match history {
+        CloneHistory::Full => None,
+        CloneHistory::Limited(stored) => {
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return Err(git2::Error::from_str("clone cancelled"));
+            }
+            let branch = default_branch_short(url)?;
+            let depth = linked_fetch_depth(stored)?;
+            Some((branch, depth))
+        }
+    };
+    if let Some((_, depth)) = &limited {
+        fetch_options.depth(*depth);
+        fetch_options.download_tags(git2::AutotagOption::None);
+    }
     fetch_options.remote_callbacks(remote_callbacks);
     repo_builder.fetch_options(fetch_options);
+    if let Some((branch, _)) = &limited {
+        let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+        repo_builder.remote_create(move |repo, name, url| repo.remote_with_fetch(name, url, &spec));
+        repo_builder.branch(branch);
+    }
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout.disable_filters(true);
     if cancelled.is_some() {
@@ -692,6 +986,33 @@ fn clone_with_before_start(
             Err(cleanup_failed_clone(dest, &reserved, reason))
         }
     }
+}
+
+fn default_branch_short(url: &str) -> Result<String, git2::Error> {
+    let mut remote = git2::Remote::create_detached(url)?;
+    remote.connect(git2::Direction::Fetch)?;
+    let buf = remote.default_branch()?;
+    let full = buf
+        .as_str()
+        .ok_or_else(|| git2::Error::from_str("default branch is not utf-8"))?;
+    let name = full.strip_prefix("refs/heads/").unwrap_or(full);
+    if !branch_name_ok(name) {
+        return Err(git2::Error::from_str("default branch is not a branch"));
+    }
+    Ok(name.to_string())
+}
+
+fn branch_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('/')
+        && !name.ends_with('/')
+        && !name.contains("//")
+        && !name
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '-' | '_' | '.'))
 }
 
 fn cleanup_failed_clone(dest: &Path, reserved: &fs::Metadata, reason: git2::Error) -> git2::Error {

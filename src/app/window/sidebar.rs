@@ -1891,14 +1891,15 @@ fn apply_github_tab_empty(
 }
 
 fn refreshed_change_count(reload: &HistoryReload) -> Option<usize> {
-    let last = reload.changes.last.borrow();
-    last.as_ref().map(|status| status.entries.len())
+    let status = reload.changes.last.borrow().clone();
+    status.map(|status| commit_change_count(reload, &status))
 }
 
 /// Repository Management empty preview. An unchanged page skips the repaint.
 fn paint_account_empty(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    let changed = apply_github_tab_empty(reload, true, Some(status.entries.len()));
-    if !status.is_clean() {
+    let count = commit_change_count(reload, status);
+    let changed = apply_github_tab_empty(reload, true, Some(count));
+    if status.has_conflicts() || count > 0 {
         return;
     }
     reload.changes.current.replace(None);
@@ -1921,7 +1922,8 @@ pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::Wor
         paint_account_empty(reload, status);
         return;
     }
-    if status.is_clean() {
+    let count = commit_change_count(reload, status);
+    if !status.has_conflicts() && count == 0 {
         reload.changes.current.replace(None);
         apply_github_tab_empty(reload, false, Some(0));
         reload.preview.show_none();
@@ -1929,7 +1931,7 @@ pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::Wor
     }
     restore_change_preview(reload, status);
     if reload.preview.stack.visible_child_name().as_deref() == Some("none") {
-        apply_github_tab_empty(reload, false, Some(status.entries.len()));
+        apply_github_tab_empty(reload, false, Some(count));
     }
 }
 

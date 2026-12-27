@@ -1647,6 +1647,27 @@ pub fn github_git_error_is_cancelled(err: &str) -> bool {
     err.contains("push cancelled") || err.contains("cancelled") || err.contains("canceled")
 }
 
+/// The linked source itself could not be contacted or no longer exists.
+///
+/// A local object-database miss, a lock, or a cancelled count is not this.
+/// Those happen while Files reads the same repository and must not offer Detach.
+#[must_use]
+pub fn github_clone_source_is_unreachable(err: &str) -> bool {
+    if github_git_error_is_cancelled(err) || github_git_error_is_bad_credentials(err) {
+        return false;
+    }
+    if github_git_error_is_connection_lost(err) {
+        return true;
+    }
+    let err = err.to_ascii_lowercase();
+    if err.contains("object not found") {
+        return false;
+    }
+    err.contains("repository not found")
+        || err.contains("remote branch not found")
+        || err.contains("status code: 404")
+}
+
 /// Local github.com remotes a completed account list should confirm with
 /// `GET /repos/…` before the worktree remote is removed.
 ///

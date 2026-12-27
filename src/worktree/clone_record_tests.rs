@@ -696,6 +696,10 @@ fn detach_and_restore_clone_source_preserve_head_and_index() {
             record: record(Some("Frozen about"), Some(42)),
             linked: true,
             base: head,
+            depth: None,
+            pinned: false,
+            snapshot_subject: None,
+            snapshot_at: None,
         })
     );
 
@@ -713,6 +717,10 @@ fn detach_and_restore_clone_source_preserve_head_and_index() {
             record: record(Some("Frozen about"), Some(42)),
             linked: false,
             base: head,
+            depth: None,
+            pinned: false,
+            snapshot_subject: None,
+            snapshot_at: None,
         })
     );
     assert!(
@@ -736,6 +744,10 @@ fn detach_and_restore_clone_source_preserve_head_and_index() {
             record: record(Some("Frozen about"), Some(42)),
             linked: true,
             base: head,
+            depth: None,
+            pinned: false,
+            snapshot_subject: None,
+            snapshot_at: None,
         })
     );
     let remotes = crate::git::list_remotes(&dir).expect("remotes");
@@ -767,4 +779,125 @@ fn detach_and_restore_clone_source_preserve_head_and_index() {
     )
     .expect("user commit");
     assert_ne!(repo.head().expect("head").target(), head);
+}
+
+#[test]
+fn restore_link_keeps_pin_and_depth() {
+    let (src, _head) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_pinned_clone(&dir, &record(Some("About"), Some(1)), Some(5)).expect("pin");
+    let before = read_clone_state(&dir).expect("before");
+    assert!(before.pinned);
+    assert_eq!(before.depth, Some(5));
+    detach_clone_source(&dir).expect("detach");
+    let detached = read_clone_state(&dir).expect("detached");
+    assert!(!detached.linked);
+    assert!(detached.pinned);
+    assert_eq!(detached.depth, Some(5));
+    assert_eq!(detached.base, before.base);
+    assert_eq!(detached.snapshot_subject, before.snapshot_subject);
+    assert_eq!(detached.snapshot_at, before.snapshot_at);
+    restore_clone_source(&dir).expect("restore");
+    let after = read_clone_state(&dir).expect("after");
+    assert!(after.linked);
+    assert!(after.pinned);
+    assert_eq!(after.depth, Some(5));
+    assert_eq!(after.base, before.base);
+    assert_eq!(after.snapshot_subject, before.snapshot_subject);
+    assert_eq!(after.snapshot_at, before.snapshot_at);
+}
+
+fn with_extra(extra: serde_json::Value) -> String {
+    let mut value: serde_json::Value =
+        serde_json::from_str(&record(Some("About"), Some(1)).body()).expect("record");
+    let object = value.as_object_mut().expect("object");
+    for (key, field) in extra.as_object().expect("extra") {
+        object.insert(key.clone(), field.clone());
+    }
+    serde_json::to_string(&value).expect("body")
+}
+
+#[test]
+fn missing_depth_stays_a_full_history_and_round_trips() {
+    let (src, head) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(Some("About"), Some(1))).unwrap();
+    let state = read_clone_state(&dir).expect("state");
+    assert_eq!(state.depth, None, "a new record has no depth yet");
+    assert!(!state.pinned);
+    assert_eq!(state.snapshot_subject, None);
+    assert_eq!(state.snapshot_at, None);
+    write_private_state(&dir, &state).unwrap();
+    let again = read_clone_state(&dir).expect("reread");
+    assert_eq!(again, state);
+    assert_eq!(again.base, Some(head));
+    let parsed = CloneRecord::parse_state(&record(Some("About"), Some(1)).body()).expect("parse");
+    assert_eq!(parsed.depth, None);
+    assert!(!parsed.pinned);
+}
+
+#[test]
+fn depth_and_pin_round_trip_in_the_private_file() {
+    let (src, head) = source(&[]);
+    let parent = clone_of(src.path(), true);
+    let dir = workdir(&parent);
+    record_clone(&dir, &record(Some("About"), Some(1))).unwrap();
+    let mut state = read_clone_state(&dir).expect("state");
+    state.base = Some(head);
+    state.depth = Some(0);
+    state.pinned = true;
+    state.snapshot_subject = Some("Freeze the grid".into());
+    state.snapshot_at = Some("2026-12-26T15:04:05Z".into());
+    write_private_state(&dir, &state).unwrap();
+    assert_eq!(read_clone_state(&dir).expect("depth 0"), state);
+
+    state.depth = Some(20);
+    state.pinned = false;
+    state.snapshot_subject = None;
+    state.snapshot_at = Some("2026-12-26T15:04:05.5+00:00".into());
+    write_private_state(&dir, &state).unwrap();
+    let stored = read_clone_state(&dir).expect("depth 20");
+    assert_eq!(stored.depth, Some(20));
+    assert!(!stored.pinned);
+    assert_eq!(stored.snapshot_subject, None);
+    assert_eq!(
+        stored.snapshot_at.as_deref(),
+        Some("2026-12-26T15:04:05.5+00:00")
+    );
+}
+
+#[test]
+fn malformed_depth_pin_or_snapshot_time_refuses_the_record() {
+    let base = record(Some("About"), Some(1)).body();
+    assert!(CloneRecord::parse_state(&base).is_some());
+    for extra in [
+        serde_json::json!({"depth": -1}),
+        serde_json::json!({"depth": "0"}),
+        serde_json::json!({"depth": 1.5}),
+        serde_json::json!({"pinned": "yes"}),
+        serde_json::json!({"snapshot_subject": ""}),
+        serde_json::json!({"snapshot_subject": "two\nlines"}),
+        serde_json::json!({"snapshot_subject": 1}),
+        serde_json::json!({"snapshot_at": "yesterday"}),
+        serde_json::json!({"snapshot_at": "2026-13-01T00:00:00Z"}),
+        serde_json::json!({"snapshot_at": 1}),
+    ] {
+        assert!(
+            CloneRecord::parse_state(&with_extra(extra)).is_none(),
+            "a malformed snapshot field must refuse the record"
+        );
+    }
+    let kept = with_extra(serde_json::json!({
+        "depth": 0,
+        "pinned": true,
+        "snapshot_subject": "Freeze the grid",
+        "snapshot_at": "2026-12-26T15:04:05Z"
+    }));
+    let parsed = CloneRecord::parse_state(&kept).expect("valid snapshot fields");
+    assert_eq!(parsed.depth, Some(0));
+    assert!(parsed.pinned);
+    assert_eq!(parsed.snapshot_subject.as_deref(), Some("Freeze the grid"));
+    assert_eq!(parsed.snapshot_at.as_deref(), Some("2026-12-26T15:04:05Z"));
 }

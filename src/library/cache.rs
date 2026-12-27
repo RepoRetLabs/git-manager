@@ -101,7 +101,13 @@ pub fn snapshot_library_row(
             })
             .and_then(|remote| remote.pushed_at_unix)
     });
-    let graph = git::unpublished_ahead_behind(path);
+    let pinned = crate::worktree::clone_record::read_clone_state(path)
+        .is_some_and(|state| state.linked && state.pinned);
+    let graph = if pinned {
+        None
+    } else {
+        git::unpublished_ahead_behind(path)
+    };
     Some(LibraryRowSnapshot {
         status: Some(hint),
         github_owner: github.as_ref().map(|repo| repo.owner.clone()),

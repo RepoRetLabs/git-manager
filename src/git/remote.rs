@@ -1,10 +1,12 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
 use super::*;
+use std::collections::HashMap;
 use std::fmt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use auth_git2::GitAuthenticator;
 
@@ -237,16 +239,818 @@ pub fn fetch_remote(
     remote: &str,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<(), git2::Error> {
+    fetch_remote_stoppable(path, remote, https_auth, None)
+}
+
+/// Same as [`fetch_remote`]. `cancel` stops the fetch at the next credential,
+/// side-band, or transfer check.
+pub fn fetch_remote_stoppable(
+    path: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), git2::Error> {
+    if walk_is_cancelled(cancel) {
+        return Err(git2::Error::from_str("fetch cancelled"));
+    }
     let repo = open_repository(path)?;
     let lock = super::repair_journal::lock_sync_operation(&repo, "fetch")?;
     super::require_no_repair_journal(&repo)?;
     let mut remote = repo.find_remote(remote)?;
-    git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)?;
+    let authenticator = git_authenticator(https_auth);
+    let git_config = repo.config()?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    let mut creds = authenticator.credentials(&git_config);
+    callbacks.credentials(move |url, username, allowed| {
+        if walk_is_cancelled(cancel) {
+            return Err(git2::Error::from_str("fetch cancelled"));
+        }
+        creds(url, username, allowed)
+    });
+    callbacks.sideband_progress(move |_| !walk_is_cancelled(cancel));
+    callbacks.transfer_progress(move |_| !walk_is_cancelled(cancel));
+    let mut options = git2::FetchOptions::new();
+    options.remote_callbacks(callbacks);
+    remote.fetch::<&str>(&[], Some(&mut options), None)?;
     super::repair_journal::verify_sync_lock(
         lock.as_ref(),
         &repo,
         "fetch may have updated local references",
     )
+}
+
+fn stored_linked_depth(path: &Path) -> Result<Option<u64>, git2::Error> {
+    Ok(
+        crate::worktree::clone_record::read_clone_state_checked(path)?
+            .filter(|state| state.linked)
+            .and_then(|state| state.depth),
+    )
+}
+
+fn clone_is_pinned(path: &Path) -> Result<bool, git2::Error> {
+    Ok(
+        crate::worktree::clone_record::read_clone_state_checked(path)?
+            .is_some_and(|state| state.linked && state.pinned),
+    )
+}
+
+/// Behind count for a depth-limited clone. `0` is known only when HEAD is
+/// already that tip. Any other tip is Fetch, with no walk.
+fn limited_sync_facts(head: git2::Oid, remote: git2::Oid) -> CatalogSyncFacts {
+    if head == remote {
+        catalog_sync_even()
+    } else {
+        CatalogSyncFacts {
+            need: CatalogUpdateNeed::Fetch,
+            ahead: 0,
+            behind: 0,
+            counts_known: false,
+        }
+    }
+}
+
+/// Set the history depth from the History tab.
+///
+/// A higher step fetches parents of the current snapshot. A lower step writes
+/// `.git/shallow` so a later history walk stops at that limit, then records
+/// the number. The files, the branch, and the pin stay. Objects past the
+/// boundary may remain on disk. A later raise fetches them again.
+pub fn apply_history_depth(path: &Path, depth: Option<u64>) -> Result<(), git2::Error> {
+    let state = crate::worktree::clone_record::read_clone_state_checked(path)?
+        .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+    if !state.linked {
+        return Err(git2::Error::from_str("not a linked clone"));
+    }
+    if state.depth == depth {
+        return Ok(());
+    }
+    let raise = match (state.depth, depth) {
+        (Some(have), Some(want)) => want > have,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    if raise {
+        if history_depth_is_local(path, depth)? {
+            return record_local_history_depth(path, depth);
+        }
+        load_earlier_commits(path, depth)?;
+        if let Some(depth) = depth {
+            // The fetch can leave a deeper shallow cut. The dropdown number wins.
+            limit_stored_history(path, depth)?;
+        }
+        Ok(())
+    } else {
+        let depth = depth.ok_or_else(|| git2::Error::from_str("history depth cannot shrink"))?;
+        limit_stored_history(path, depth)?;
+        crate::worktree::clone_record::record_history_depth(path, Some(depth))
+    }
+}
+
+const SNAPSHOT_REF: &str = "refs/git-manager/snapshot";
+
+/// Check out `sha` on a linked clone.
+///
+/// The object is fetched into [`SNAPSHOT_REF`] when it, or a parent the stored
+/// depth still needs, is not already local. `refs/remotes/origin` stays where
+/// it is. A tracked or staged change refuses. An untracked file stays. The
+/// stored depth stays. An older commit is pinned. The advertised tip is not.
+pub fn move_linked_snapshot(path: &Path, sha: &str) -> Result<(), git2::Error> {
+    if !snapshot_sha_ok(sha) {
+        return Err(git2::Error::from_str("snapshot commit is not a commit id"));
+    }
+    let sha = sha.to_ascii_lowercase();
+    let oid = git2::Oid::from_str(&sha)?;
+    let state = crate::worktree::clone_record::read_clone_state_checked(path)?
+        .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+    if !state.linked {
+        return Err(git2::Error::from_str("not a linked clone"));
+    }
+    refuse_snapshot_edits(path)?;
+    let repo = open_repository(path)?;
+    super::require_no_repair_journal(&repo)?;
+    if index_tracks_mgr(&repo)? {
+        return Err(git2::Error::from_str(
+            "Turn .git-mgr tracking off before choosing a snapshot.",
+        ));
+    }
+    let head = repo
+        .head()
+        .map_err(|_| git2::Error::from_str("snapshot clone has no branch"))?;
+    if !head.is_branch() {
+        return Err(git2::Error::from_str("snapshot clone has no branch"));
+    }
+    let branch = head
+        .shorthand()
+        .ok_or_else(|| git2::Error::from_str("snapshot clone has no branch"))?
+        .to_string();
+    let remote_name = repo
+        .config()
+        .ok()
+        .and_then(|config| config.get_string(&format!("branch.{branch}.remote")).ok())
+        .unwrap_or_else(|| "origin".to_string());
+    let remote = repo.find_remote(&remote_name)?;
+    let url = remote.url().unwrap_or("").to_string();
+    drop(remote);
+    let head_oid = head
+        .target()
+        .ok_or_else(|| git2::Error::from_str("snapshot clone has no branch"))?;
+    drop(head);
+    if !snapshot_history_local(&repo, oid, state.depth) {
+        if state.depth.is_some() && !super::shallow_clone_url(&url) {
+            return Err(git2::Error::from_str(
+                "this remote cannot fetch at the stored depth",
+            ));
+        }
+        fetch_snapshot_object(&repo, &remote_name, &sha, state.depth)?;
+    }
+    let tip = advertised_branch_tip(&repo, &remote_name, &branch)?;
+    let pinned = oid != tip;
+    let moved = head_oid != oid;
+    if moved {
+        checkout_linked_snapshot(&repo, &branch, oid)?;
+    }
+    point_snapshot_ref(&repo, oid)?;
+    drop(repo);
+    crate::worktree::clone_record::record_chosen_snapshot(path, pinned)?;
+    if moved {
+        if let Some(depth) = state.depth {
+            limit_stored_history(path, depth)?;
+        }
+    }
+    Ok(())
+}
+
+/// Check out the advertised tip and leave it unpinned.
+///
+/// One git fetch at the stored depth. No commit list is downloaded. The link
+/// and the depth stay, and a later update can follow newer commits.
+pub fn follow_linked_source(path: &Path) -> Result<(), git2::Error> {
+    let state = crate::worktree::clone_record::read_clone_state_checked(path)?
+        .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+    if !state.linked {
+        return Err(git2::Error::from_str("not a linked clone"));
+    }
+    let repo = open_repository(path)?;
+    let head = repo
+        .head()
+        .map_err(|_| git2::Error::from_str("snapshot clone has no branch"))?;
+    if !head.is_branch() {
+        return Err(git2::Error::from_str("snapshot clone has no branch"));
+    }
+    let branch = head
+        .shorthand()
+        .ok_or_else(|| git2::Error::from_str("snapshot clone has no branch"))?
+        .to_string();
+    let remote_name = repo
+        .config()
+        .ok()
+        .and_then(|config| config.get_string(&format!("branch.{branch}.remote")).ok())
+        .unwrap_or_else(|| "origin".to_string());
+    let tip = advertised_branch_tip(&repo, &remote_name, &branch)?;
+    drop(head);
+    drop(repo);
+    move_linked_snapshot(path, &tip.to_string())
+}
+
+fn snapshot_sha_ok(sha: &str) -> bool {
+    sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn refuse_snapshot_edits(path: &Path) -> Result<(), git2::Error> {
+    let status = super::load_status(path)?;
+    let blocked = status.entries.iter().any(|entry| {
+        entry.staged.is_some()
+            || matches!(entry.unstaged, Some(kind) if kind != super::StatusKind::Untracked)
+    });
+    if blocked {
+        Err(git2::Error::from_str(
+            "Commit or discard changes before choosing a snapshot.",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn index_tracks_mgr(repo: &git2::Repository) -> Result<bool, git2::Error> {
+    let index = repo.index()?;
+    Ok(index.iter().any(|entry| {
+        std::str::from_utf8(&entry.path)
+            .is_ok_and(|path| path == ".git-mgr" || path.starts_with(".git-mgr/"))
+    }))
+}
+
+/// The commit and every parent inside `depth` are already in the object store.
+fn snapshot_history_local(repo: &git2::Repository, oid: git2::Oid, depth: Option<u64>) -> bool {
+    if repo.find_commit(oid).is_err() {
+        return false;
+    }
+    let Some(depth) = depth else {
+        return true;
+    };
+    use std::collections::{HashSet, VecDeque};
+    let mut queue = VecDeque::new();
+    let mut seen = HashSet::new();
+    queue.push_back((oid, 0u64));
+    seen.insert(oid);
+    while let Some((id, generation)) = queue.pop_front() {
+        let Ok(commit) = repo.find_commit(id) else {
+            return false;
+        };
+        if generation == depth {
+            continue;
+        }
+        for index in 0..commit.parent_count() {
+            let Ok(parent) = commit.parent_id(index) else {
+                return false;
+            };
+            if repo.find_commit(parent).is_err() {
+                return false;
+            }
+            if seen.insert(parent) {
+                queue.push_back((parent, generation + 1));
+            }
+        }
+    }
+    true
+}
+
+fn fetch_snapshot_object(
+    repo: &git2::Repository,
+    remote_name: &str,
+    sha: &str,
+    depth: Option<u64>,
+) -> Result<(), git2::Error> {
+    let lock = super::repair_journal::lock_sync_operation(repo, "fetch")?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(move |_url, _username, _allowed| {
+        Err(git2::Error::new(
+            git2::ErrorCode::Auth,
+            git2::ErrorClass::Http,
+            super::ANON_CLONE_REFUSED,
+        ))
+    });
+    let fetch_depth = match depth {
+        Some(depth) => super::linked_fetch_depth(depth)?,
+        None => 0,
+    };
+    let mut options = git2::FetchOptions::new();
+    options.depth(fetch_depth);
+    options.download_tags(git2::AutotagOption::None);
+    options.remote_callbacks(callbacks);
+    let spec = format!("+{sha}:{SNAPSHOT_REF}");
+    let mut remote = repo.find_remote(remote_name)?;
+    remote.fetch(&[&spec], Some(&mut options), Some("snapshot"))?;
+    super::repair_journal::verify_sync_lock(
+        lock.as_ref(),
+        repo,
+        "fetch may have updated local references",
+    )?;
+    Ok(())
+}
+
+fn advertised_branch_tip(
+    repo: &git2::Repository,
+    remote_name: &str,
+    branch: &str,
+) -> Result<git2::Oid, git2::Error> {
+    let mut remote = repo.find_remote(remote_name)?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(move |_url, _username, _allowed| {
+        Err(git2::Error::new(
+            git2::ErrorCode::Auth,
+            git2::ErrorClass::Http,
+            super::ANON_CLONE_REFUSED,
+        ))
+    });
+    let connection = remote.connect_auth(git2::Direction::Fetch, Some(callbacks), None)?;
+    let want = format!("refs/heads/{branch}");
+    connection
+        .list()?
+        .iter()
+        .find(|head| head.name() == want)
+        .map(git2::RemoteHead::oid)
+        .ok_or_else(|| git2::Error::from_str("the source tip could not be read"))
+}
+
+fn point_snapshot_ref(repo: &git2::Repository, oid: git2::Oid) -> Result<(), git2::Error> {
+    repo.reference(SNAPSHOT_REF, oid, true, "snapshot")?;
+    Ok(())
+}
+
+fn checkout_linked_snapshot(
+    repo: &git2::Repository,
+    branch: &str,
+    oid: git2::Oid,
+) -> Result<(), git2::Error> {
+    let commit = repo
+        .find_commit(oid)
+        .map_err(|_| git2::Error::from_str("snapshot commit is not in the clone"))?;
+    let local = format!("refs/heads/{branch}");
+    let mut reference = repo.find_reference(&local)?;
+    reference.set_target(oid, "snapshot")?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.force().disable_filters(true);
+    repo.checkout_tree(commit.as_object(), Some(&mut checkout))?;
+    repo.set_head(&local)?;
+    Ok(())
+}
+
+/// Hide commits beyond `depth` generations from the checked-out snapshot.
+///
+/// Fetch depth counts every parent, not only the first. Generation 0 is that
+/// snapshot. Commits at `depth` that still have parents become the shallow
+/// roots. A real root inside the window is not listed. When every commit
+/// already fits, the shallow file is removed. Libgit2 reads that file when
+/// the repository opens, and `revwalk` stops at those roots. `Commit::parent`
+/// still returns an object that remains on disk, so this function drops the
+/// open repository before it replaces the file.
+fn limit_stored_history(path: &Path, depth: u64) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    let head = repo
+        .head()
+        .and_then(|head| head.peel_to_commit())
+        .map_err(|_| git2::Error::from_str("clone has no snapshot commit"))?;
+    let boundary = shallow_boundary(&repo, head.id(), depth)?;
+    let git_dir = repo.path().to_path_buf();
+    drop(head);
+    drop(repo);
+    write_shallow_boundary(&git_dir, &boundary)
+}
+
+/// Parent ids stored in the commit object.
+///
+/// A shallow graft hides those ids from `parent_count`. The bytes are still
+/// the original commit, so a later depth can see parents that remain on disk.
+fn commit_parent_ids(commit: &git2::Commit<'_>) -> Vec<git2::Oid> {
+    let Some(header) = commit.raw_header() else {
+        return Vec::new();
+    };
+    header
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("parent ")?.trim();
+            if rest.len() < 40 {
+                return None;
+            }
+            git2::Oid::from_str(&rest[..40]).ok()
+        })
+        .collect()
+}
+
+fn history_depth_is_local(path: &Path, depth: Option<u64>) -> Result<bool, git2::Error> {
+    let repo = open_repository(path)?;
+    let head = repo
+        .head()
+        .and_then(|head| head.peel_to_commit())
+        .map_err(|_| git2::Error::from_str("clone has no snapshot commit"))?;
+    stored_history_present(&repo, head.id(), depth)
+}
+
+fn stored_history_present(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    depth: Option<u64>,
+) -> Result<bool, git2::Error> {
+    use std::collections::{HashSet, VecDeque};
+
+    let mut queue = VecDeque::new();
+    let mut seen = HashSet::new();
+    queue.push_back((head, 0u64));
+    while let Some((oid, generation)) = queue.pop_front() {
+        if !seen.insert(oid) {
+            continue;
+        }
+        let Ok(commit) = repo.find_commit(oid) else {
+            return Ok(false);
+        };
+        if depth.is_some_and(|depth| generation == depth) {
+            continue;
+        }
+        for parent in commit_parent_ids(&commit) {
+            if repo.find_commit(parent).is_err() {
+                return Ok(false);
+            }
+            queue.push_back((parent, generation.saturating_add(1)));
+        }
+    }
+    Ok(true)
+}
+
+fn record_local_history_depth(path: &Path, depth: Option<u64>) -> Result<(), git2::Error> {
+    match depth {
+        Some(depth) => {
+            limit_stored_history(path, depth)?;
+            crate::worktree::clone_record::store_history_depth(path, Some(depth))
+        }
+        None => {
+            let repo = open_repository(path)?;
+            let git_dir = repo.path().to_path_buf();
+            drop(repo);
+            write_shallow_boundary(&git_dir, &[])?;
+            crate::worktree::clone_record::store_history_depth(path, None)
+        }
+    }
+}
+
+/// Mark every local commit whose parent object is missing, then write
+/// `.git/shallow`.
+///
+/// A ref can name a commit that is not the snapshot. Fetch reads that ref
+/// while it negotiates. A missing parent there is `object not found` before
+/// any pack arrives. Commits whose parents are still on disk stay out of the
+/// file, so a depth of 0 does not hide history the machine already has.
+fn seal_shallow_holes(path: &Path) -> Result<(), git2::Error> {
+    use std::collections::{HashSet, VecDeque};
+
+    let repo = open_repository(path)?;
+    let mut queue = VecDeque::new();
+    let mut seen = HashSet::new();
+    let mut boundary = Vec::new();
+    if let Ok(references) = repo.references() {
+        for reference in references.flatten() {
+            if let Ok(commit) = reference.peel_to_commit() {
+                queue.push_back(commit.id());
+            }
+        }
+    }
+    while let Some(oid) = queue.pop_front() {
+        if !seen.insert(oid) {
+            continue;
+        }
+        let Ok(commit) = repo.find_commit(oid) else {
+            continue;
+        };
+        let parents = commit_parent_ids(&commit);
+        let mut missing = false;
+        for parent in parents {
+            if repo.find_commit(parent).is_ok() {
+                queue.push_back(parent);
+            } else {
+                missing = true;
+            }
+        }
+        if missing {
+            boundary.push(oid);
+        }
+    }
+    boundary.sort_unstable();
+    boundary.dedup();
+    let git_dir = repo.path().to_path_buf();
+    drop(repo);
+    write_shallow_boundary(&git_dir, &boundary)
+}
+
+fn restore_shallow_bytes(git_dir: &Path, saved: Option<&[u8]>) {
+    let shallow = git_dir.join("shallow");
+    match saved {
+        Some(bytes) => {
+            let _ = std::fs::write(&shallow, bytes);
+        }
+        None => {
+            let _ = std::fs::remove_file(&shallow);
+        }
+    }
+}
+
+fn shallow_boundary(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    depth: u64,
+) -> Result<Vec<git2::Oid>, git2::Error> {
+    use std::collections::{HashSet, VecDeque};
+
+    let mut queue = VecDeque::new();
+    let mut seen = HashSet::new();
+    queue.push_back((head, 0u64));
+    seen.insert(head);
+    let mut boundary = Vec::new();
+    while let Some((oid, generation)) = queue.pop_front() {
+        let commit = repo
+            .find_commit(oid)
+            .map_err(|_| git2::Error::from_str("clone has no snapshot commit"))?;
+        let parents = commit_parent_ids(&commit);
+        if generation == depth {
+            if !parents.is_empty() {
+                boundary.push(oid);
+            }
+            continue;
+        }
+        if parents
+            .iter()
+            .any(|parent| repo.find_commit(*parent).is_err())
+        {
+            boundary.push(oid);
+            continue;
+        }
+        for parent in parents {
+            if seen.insert(parent) {
+                queue.push_back((parent, generation + 1));
+            }
+        }
+    }
+    boundary.sort_unstable();
+    boundary.dedup();
+    Ok(boundary)
+}
+
+fn write_shallow_boundary(git_dir: &Path, boundary: &[git2::Oid]) -> Result<(), git2::Error> {
+    let shallow = git_dir.join("shallow");
+    if boundary.is_empty() {
+        return match std::fs::remove_file(&shallow) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(git2::Error::from_str(&err.to_string())),
+        };
+    }
+    let mut body = String::new();
+    for oid in boundary {
+        body.push_str(&oid.to_string());
+        body.push('\n');
+    }
+    let temp = git_dir.join(".shallow-git-manager");
+    std::fs::write(&temp, body).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    if let Err(err) = std::fs::rename(&temp, &shallow) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(git2::Error::from_str(&err.to_string()));
+    }
+    Ok(())
+}
+
+/// Parents of the checked-out snapshot, up to `depth`. `None` is the rest of
+/// that commit's history.
+///
+/// The worktree, the branch, and the pin stay on that commit. The refspec
+/// names the snapshot id, so a newer tip is not downloaded and the
+/// remote-tracking branch is not moved to it.
+pub fn load_earlier_commits(path: &Path, depth: Option<u64>) -> Result<(), git2::Error> {
+    let state = crate::worktree::clone_record::read_clone_state_checked(path)?
+        .ok_or_else(|| git2::Error::from_str("not a cloned repository"))?;
+    if !state.linked {
+        return Err(git2::Error::from_str("not a linked clone"));
+    }
+    match (state.depth, depth) {
+        (None, _) => {
+            return Err(git2::Error::from_str(
+                "this clone already has its full history",
+            ));
+        }
+        (Some(have), Some(want)) if want < have => {
+            return Err(git2::Error::from_str("history depth cannot shrink"));
+        }
+        (Some(have), Some(want)) if want == have => return Ok(()),
+        _ => {}
+    }
+    deepen_snapshot(path, depth)?;
+    crate::worktree::clone_record::store_history_depth(path, depth)
+}
+
+fn deepen_snapshot(path: &Path, depth: Option<u64>) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    super::require_no_repair_journal(&repo)?;
+    let head = repo
+        .head()
+        .map_err(|_| git2::Error::from_str("snapshot clone has no branch"))?;
+    if !head.is_branch() {
+        return Err(git2::Error::from_str("snapshot clone has no branch"));
+    }
+    let remote_name = head
+        .shorthand()
+        .and_then(|branch| {
+            repo.config()
+                .ok()
+                .and_then(|config| config.get_string(&format!("branch.{branch}.remote")).ok())
+        })
+        .unwrap_or_else(|| "origin".to_string());
+    let remote = repo.find_remote(&remote_name)?;
+    let url = remote.url().unwrap_or("").to_string();
+    if !super::shallow_clone_url(&url) {
+        return Err(git2::Error::from_str(
+            "this remote cannot fetch at the stored depth",
+        ));
+    }
+    drop(remote);
+    let context = FetchContext::read(&repo, &remote_name).ok_or_else(|| {
+        git2::Error::from_str("source-tip evidence is unavailable; no clone files were replaced")
+    })?;
+    let fetch_depth = match depth {
+        Some(depth) => super::linked_fetch_depth(depth)?,
+        None => i32::MAX,
+    };
+    let spec = format!("{}:{}", context.head, context.upstream_ref);
+    let git_dir = repo.path().to_path_buf();
+    let saved_shallow = std::fs::read(git_dir.join("shallow")).ok();
+    drop(head);
+    drop(repo);
+    if let Err(err) = seal_shallow_holes(path) {
+        restore_shallow_bytes(&git_dir, saved_shallow.as_deref());
+        return Err(err);
+    }
+    let repo = open_repository(path)?;
+    let fetched = fetch_sealed_snapshot(&repo, &remote_name, &spec, fetch_depth);
+    if fetched.is_err() {
+        restore_shallow_bytes(&git_dir, saved_shallow.as_deref());
+    }
+    fetched
+}
+
+fn fetch_sealed_snapshot(
+    repo: &git2::Repository,
+    remote_name: &str,
+    spec: &str,
+    fetch_depth: i32,
+) -> Result<(), git2::Error> {
+    let lock = super::repair_journal::lock_sync_operation(repo, "fetch")?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(move |_url, _username, _allowed| {
+        Err(git2::Error::new(
+            git2::ErrorCode::Auth,
+            git2::ErrorClass::Http,
+            super::ANON_CLONE_REFUSED,
+        ))
+    });
+    let mut options = git2::FetchOptions::new();
+    options.depth(fetch_depth);
+    options.download_tags(git2::AutotagOption::None);
+    options.remote_callbacks(callbacks);
+    let mut remote = repo.find_remote(remote_name)?;
+    remote.fetch(&[spec], Some(&mut options), Some("earlier"))?;
+    super::repair_journal::verify_sync_lock(
+        lock.as_ref(),
+        repo,
+        "fetch may have updated local references",
+    )?;
+    Ok(())
+}
+
+/// Fetch the tracked branch at the stored depth. No tags. No other branches.
+fn fetch_at_stored_depth(
+    path: &Path,
+    remote_name: &str,
+    depth: u64,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<Option<FetchObservation>, git2::Error> {
+    let repo = open_repository(path)?;
+    super::require_no_repair_journal(&repo)?;
+    let remote = repo.find_remote(remote_name)?;
+    let url = remote.url().unwrap_or("");
+    if !super::shallow_clone_url(url) {
+        return Err(git2::Error::from_str(
+            "this remote cannot fetch at the stored depth",
+        ));
+    }
+    let context = FetchContext::read(&repo, remote_name).ok_or_else(|| {
+        git2::Error::from_str("source-tip evidence is unavailable; no clone files were replaced")
+    })?;
+    let spec = format!("+{}:{}", context.source_ref, context.upstream_ref);
+    let depth = super::linked_fetch_depth(depth)?;
+    drop(remote);
+    let lock = super::repair_journal::lock_sync_operation(&repo, "fetch")?;
+    let authenticator = git_authenticator(https_auth);
+    let git_config = repo.config()?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    let mut creds = authenticator.credentials(&git_config);
+    callbacks.credentials(move |url, username, allowed| creds(url, username, allowed));
+    let mut options = git2::FetchOptions::new();
+    options.depth(depth);
+    options.download_tags(git2::AutotagOption::None);
+    options.remote_callbacks(callbacks);
+    let mut remote = repo.find_remote(remote_name)?;
+    remote.fetch(&[&spec], Some(&mut options), None)?;
+    super::repair_journal::verify_sync_lock(
+        lock.as_ref(),
+        &repo,
+        "fetch may have updated local references",
+    )?;
+    drop(remote);
+    drop(repo);
+    let repo = open_repository(path)?;
+    let advertised_tip = repo.refname_to_id(&context.upstream_ref)?;
+    Ok(Some(FetchObservation {
+        context,
+        advertised_tip,
+        github_source_tip_confirmed: false,
+    }))
+}
+
+fn walk_is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+}
+
+fn graph_walk_cancelled() -> git2::Error {
+    git2::Error::from_str("graph walk cancelled")
+}
+
+fn graph_count_cache() -> &'static Mutex<HashMap<(git2::Oid, git2::Oid), (usize, usize)>> {
+    static CACHE: OnceLock<Mutex<HashMap<(git2::Oid, git2::Oid), (usize, usize)>>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Commits reachable from `tip` and not from `other`, stopping at `limit`.
+///
+/// No topological sort. That sort reads the whole history before the first
+/// commit, so a cap and a cancel flag would not run until the walk finished.
+fn count_exclusive(
+    repo: &git2::Repository,
+    tip: git2::Oid,
+    other: git2::Oid,
+    cancel: Option<&AtomicBool>,
+    limit: usize,
+) -> Result<usize, git2::Error> {
+    if walk_is_cancelled(cancel) {
+        return Err(graph_walk_cancelled());
+    }
+    let mut walk = repo.revwalk()?;
+    walk.push(tip)?;
+    walk.hide(other)?;
+    let mut count = 0usize;
+    for oid in walk {
+        if walk_is_cancelled(cancel) {
+            return Err(graph_walk_cancelled());
+        }
+        oid?;
+        count += 1;
+        if count >= limit {
+            break;
+        }
+    }
+    Ok(count)
+}
+
+/// Ahead and behind, capped at [`UNPUBLISHED_AHEAD_CAP`] plus one.
+///
+/// The extra one is what the GitHub labels render as `99+`. The same pair of
+/// commits keeps the same answer, so a finished count is reused.
+fn ahead_behind_limited(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    upstream: git2::Oid,
+    cancel: Option<&AtomicBool>,
+) -> Result<(usize, usize), git2::Error> {
+    if head == upstream {
+        return Ok((0, 0));
+    }
+    if !walk_is_cancelled(cancel) {
+        if let Some(cached) = graph_count_cache()
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .get(&(head, upstream))
+            .copied()
+        {
+            return Ok(cached);
+        }
+    }
+    let limit = UNPUBLISHED_AHEAD_CAP.saturating_add(1);
+    let ahead = count_exclusive(repo, head, upstream, cancel, limit)?;
+    let behind = count_exclusive(repo, upstream, head, cancel, limit)?;
+    let mut cache = graph_count_cache()
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    if cache.len() >= 128 {
+        cache.clear();
+    }
+    cache.insert((head, upstream), (ahead, behind));
+    Ok((ahead, behind))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -394,6 +1198,9 @@ pub(crate) fn fetch_for_pull(
     crate::worktree::clone_record::require_source_updates_allowed(path)?;
     let repo = open_repository(path)?;
     super::require_no_repair_journal(&repo)?;
+    if let Some(depth) = stored_linked_depth(path)? {
+        return fetch_at_stored_depth(path, remote, depth, https_auth);
+    }
     let Some(context) = FetchContext::read(&repo, remote) else {
         fetch_remote(path, remote, https_auth)?;
         return Ok(None);
@@ -457,7 +1264,7 @@ pub struct CatalogSyncFacts {
 
 /// Classify HEAD vs tracking vs advertised remote tip.
 ///
-/// `ahead_behind` is `graph_ahead_behind(head, remote)` when tracking already
+/// `ahead_behind` is the capped graph of `(head, remote)` when tracking already
 /// matches that remote oid. Does not fetch.
 #[must_use]
 pub fn catalog_update_need(
@@ -490,36 +1297,17 @@ fn catalog_sync_even() -> CatalogSyncFacts {
     }
 }
 
-/// `ls-remote`, then a fetch when that tip is not local, so behind is exact.
+/// Local `ls-remote` classify. Does not fetch.
 ///
-/// Does not merge or check out. [`CatalogUpdateNeed::Current`] does not fetch.
+/// A missing tip stays [`CatalogUpdateNeed::Fetch`]. Fetch runs when the user
+/// pulls, not while a row is only being counted. [`CatalogUpdateNeed::Current`]
+/// does not fetch.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn catalog_sync_facts_counted(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<CatalogSyncFacts, git2::Error> {
-    let facts = catalog_sync_facts_for_path(path, https_auth)?;
-    if facts.counts_known || facts.need == CatalogUpdateNeed::Current {
-        return Ok(facts);
-    }
-    let repo = open_repository(path)?;
-    let remotes = remotes_of(&repo)?;
-    let Some(remote_name) = default_remote_name(&remotes).map(str::to_owned) else {
-        return Ok(facts);
-    };
-    drop(repo);
-    fetch_remote(path, &remote_name, https_auth)?;
-    let (ahead, behind) = unpublished_ahead_behind(path).unwrap_or((0, 0));
-    let need = if behind > 0 {
-        CatalogUpdateNeed::Pull
-    } else {
-        CatalogUpdateNeed::Current
-    };
-    Ok(CatalogSyncFacts {
-        need,
-        ahead,
-        behind,
-        counts_known: true,
-    })
+    catalog_sync_facts_for_path(path, https_auth)
 }
 
 /// `ls-remote` plus local graph. Does not fetch, merge, or checkout.
@@ -539,7 +1327,23 @@ pub fn catalog_sync_facts_for_path(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<CatalogSyncFacts, git2::Error> {
+    catalog_sync_facts_for_path_stoppable(path, https_auth, None)
+}
+
+/// Same as [`catalog_sync_facts_for_path`]. `cancel` stops the commit count.
+pub fn catalog_sync_facts_for_path_stoppable(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+    cancel: Option<&AtomicBool>,
+) -> Result<CatalogSyncFacts, git2::Error> {
+    if walk_is_cancelled(cancel) {
+        return Err(graph_walk_cancelled());
+    }
     crate::worktree::clone_record::require_source_updates_allowed(path)?;
+    if clone_is_pinned(path)? {
+        return Ok(catalog_sync_even());
+    }
+    let limited = stored_linked_depth(path)?.is_some();
     let repo = open_repository(path)?;
     let head = match repo.head() {
         Ok(head) => head,
@@ -567,10 +1371,20 @@ pub fn catalog_sync_facts_for_path(
     let tracking = upstream_tracking_oid(&repo, &branch)?;
     drop(repo);
     let remote_oid = ls_remote_branch_oid(path, &remote_name, &branch, https_auth)?;
+    if walk_is_cancelled(cancel) {
+        return Err(graph_walk_cancelled());
+    }
+    if limited {
+        return Ok(limited_sync_facts(head_oid, remote_oid));
+    }
     let repo = open_repository(path)?;
     let counts_known = repo.find_commit(remote_oid).is_ok();
     let ahead_behind = if counts_known {
-        repo.graph_ahead_behind(head_oid, remote_oid).ok()
+        match ahead_behind_limited(&repo, head_oid, remote_oid, cancel) {
+            Ok(counts) => Some(counts),
+            Err(err) if err.message().contains("cancelled") => return Err(err),
+            Err(_) => None,
+        }
     } else {
         None
     };
@@ -1005,7 +1819,7 @@ fn classify_oids(
             upstream: upstream_tip,
         });
     }
-    let (ahead, behind) = repo.graph_ahead_behind(head, upstream)?;
+    let (ahead, behind) = ahead_behind_limited(repo, head, upstream, None)?;
     Ok(match (ahead, behind) {
         (_, 0) => PushReadiness::Ahead {
             head: head_tip,
@@ -1030,6 +1844,20 @@ pub const UNPUBLISHED_AHEAD_CAP: usize = 99;
 /// Does not fetch. No upstream: `(HEAD length capped, 0)`. Unborn/detached: `None`.
 #[must_use]
 pub fn unpublished_ahead_behind(path: &Path) -> Option<(usize, usize)> {
+    unpublished_ahead_behind_stoppable(path, None)
+}
+
+/// Same as [`unpublished_ahead_behind`]. `cancel` stops the commit count.
+///
+/// A cancelled walk is `None` and is not cached.
+#[must_use]
+pub fn unpublished_ahead_behind_stoppable(
+    path: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Option<(usize, usize)> {
+    if walk_is_cancelled(cancel) {
+        return None;
+    }
     let repo = open_repository(path).ok()?;
     let head = repo.head().ok()?;
     if repo.head_detached().ok()? || !head.is_branch() {
@@ -1038,8 +1866,8 @@ pub fn unpublished_ahead_behind(path: &Path) -> Option<(usize, usize)> {
     let head_oid = head.target()?;
     let branch = head.shorthand().filter(|name| !name.is_empty())?;
     match upstream_tracking_oid(&repo, branch) {
-        Ok(Some(upstream)) => repo.graph_ahead_behind(head_oid, upstream).ok(),
-        Ok(None) => Some((count_commits_capped(&repo, head_oid), 0)),
+        Ok(Some(upstream)) => ahead_behind_limited(&repo, head_oid, upstream, cancel).ok(),
+        Ok(None) => count_commits_capped_stoppable(&repo, head_oid, cancel).map(|ahead| (ahead, 0)),
         Err(_) => None,
     }
 }
@@ -1052,15 +1880,25 @@ pub fn unpublished_ahead_count(path: &Path) -> Option<usize> {
     unpublished_ahead_behind(path).map(|(ahead, _)| ahead)
 }
 
-fn count_commits_capped(repo: &git2::Repository, tip: git2::Oid) -> usize {
-    let mut walk = match repo.revwalk() {
-        Ok(walk) => walk,
-        Err(_) => return 0,
-    };
-    if walk.push(tip).is_err() {
-        return 0;
+fn count_commits_capped_stoppable(
+    repo: &git2::Repository,
+    tip: git2::Oid,
+    cancel: Option<&AtomicBool>,
+) -> Option<usize> {
+    if walk_is_cancelled(cancel) {
+        return None;
     }
-    walk.take(UNPUBLISHED_AHEAD_CAP.saturating_add(1)).count()
+    let mut walk = repo.revwalk().ok()?;
+    walk.push(tip).ok()?;
+    let mut count = 0usize;
+    for oid in walk.take(UNPUBLISHED_AHEAD_CAP.saturating_add(1)) {
+        if walk_is_cancelled(cancel) {
+            return None;
+        }
+        oid.ok()?;
+        count += 1;
+    }
+    Some(count)
 }
 
 /// Compare HEAD to the upstream tracking tip. Does not fetch, push, or merge.
@@ -1268,7 +2106,7 @@ fn pull_upstream_locked(
         return Ok(PullResult::FastForward);
     }
     if clone_state.as_ref().is_some_and(|state| state.linked) {
-        let (ahead, behind) = repo.graph_ahead_behind(head_oid, upstream_oid)?;
+        let (ahead, behind) = ahead_behind_limited(&repo, head_oid, upstream_oid, None)?;
         if ahead > 0 && behind > 0 {
             return Err(PullError::LinkedDivergence(Box::new(
                 super::divergence::inspect(&repo, &branch, head_oid, upstream_oid, observation)?,

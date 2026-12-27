@@ -19,8 +19,18 @@
 //! [`catalog_update_need`] / [`catalog_update_need_for_path`] decide whether a
 //! cloned Ctrl+Shift+O catalog row needs Pull (fetch+merge) vs current.
 //! [`catalog_sync_facts_for_path`] is that check plus ahead/behind when the
-//! advertised tip is already local. [`catalog_sync_facts_counted`] fetches
-//! when that tip is missing so the pull count is exact, and does not merge.
+//! advertised tip is already local. The count stops at 99+ and can be
+//! cancelled. [`catalog_sync_facts_counted`] is that same local check. It does
+//! not fetch. Fetch runs from Pull. A missing tip stays Fetch.
+//! A stored depth does not walk commits that were never stored. A pinned
+//! clone reports no behind count. Update from source still fetches that
+//! depth when the user confirms. The History dropdown fetches parents of the
+//! current snapshot when the depth goes up, and writes the shallow boundary
+//! when it goes down. It does not move the files or the pin. Choosing a
+//! snapshot date checks that commit out, keeps the depth, and pins an older
+//! commit. The latest commit stays unpinned. Detach still only removes the
+//! link. A stored depth keeps that shallow file, and Restore Link still
+//! accepts the repository.
 //! [`fetch_and_pull_upstream`] fetches then [`pull_upstream`] in one call.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
 //! `user.email` only. [`ensure_local_git_identity`] writes those keys only when
@@ -31,7 +41,8 @@
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
 //! fetch, push, or merge. A linked clone's private state blocks Push
 //! before that comparison, and every remote stays blocked until Detach. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
-//! are that graph (no fetch; capped without upstream). [`pull_upstream`] fast-forwards
+//! are that graph (no fetch; capped at 99+ with or without upstream, and a
+//! finished pair is reused). [`pull_upstream`] fast-forwards
 //! onto the tracking tip when safe. A linked clone refuses divergent histories
 //! rather than replaying or merging them. No push. A
 //! fast-forward checks that tree out before the branch moves, so the worktree matches
@@ -267,10 +278,14 @@ pub use remote::*;
 pub use reset::*;
 pub use resolve::*;
 pub use restore::*;
+#[cfg(test)]
+pub(crate) use source_update::apply_source_update;
 pub use source_update::SourceUpdatePlan;
 pub(crate) use source_update::{
-    apply_source_update, preview_source_update, require_unchanged_clone_baseline,
-    source_owned_paths, source_update_is_current,
+    apply_source_update_reporting, preview_source_update, require_unchanged_clone_baseline,
+    source_owned_paths, source_update_fraction, source_update_is_current,
+    source_update_progress_copy, source_update_waiting_copy, SourceUpdateProgress,
+    SourceUpdateStep,
 };
 pub use staged_choice::*;
 pub use stash::*;
