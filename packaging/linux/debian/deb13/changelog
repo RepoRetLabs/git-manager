@@ -1,3 +1,11 @@
+git-manager (0.7.7) unstable; urgency=medium
+
+  * Version 0.7.7. A linked clone keeps a chosen source snapshot and a
+    history depth. The default depth is 0. History can raise or shorten
+    that depth. An older date stays pinned until the user leaves it.
+
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Sun, 27 Dec 2026 05:07:22 +0000
+
 git-manager (0.7.6) unstable; urgency=medium
 
   * Version 0.7.6. Each repository keeps user files under .git-mgr/keep

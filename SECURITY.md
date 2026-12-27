@@ -1,7 +1,7 @@
 ---
 title: "Security"
 description: "Security and safety rules for Git Manager: privilege, network, secrets, the worktree jail, and untrusted files."
-version: "1.0.2"
+version: "1.0.3"
 status: current
 doc_type: other
 related:
@@ -10,7 +10,7 @@ related:
   - path: src/worktree/README.md
   - path: src/preview/README.md
   - path: src/github/README.md
-last_updated: "2026-12-25"
+last_updated: "2026-12-27"
 ---
 
 # Security
@@ -19,7 +19,7 @@ Security and safety rules for Git Manager: privilege, network, secrets, the work
 
 The architecture map is [ARCHITECTURE.md](ARCHITECTURE.md). This file owns the trust rules. It does not own the crate map or the verification commands.
 
-Package version 0.7.6.
+Package version 0.7.7.
 
 ## Rules
 

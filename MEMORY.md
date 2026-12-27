@@ -9,6 +9,8 @@ Law: [kit/RULES.md](kit/RULES.md).
 
 ## User Intent Notes
 
+2026-12-27: The package version is 0.7.7. Live surfaces are `Cargo.toml`, the `git-manager` row in `Cargo.lock`, `meson.build`, both Debian control files, the Debian changelog, AppStream metainfo, `SECURITY.md`, `ARCHITECTURE.md`, and `packaging/linux/debian/deb13/README.md`. Archived program notes that name 0.7.6 stay as history. `packaging/release-record/0.7.6_release_notes.md` stays the 0.7.5 draft. Do not rewrite or publish it unless asked.
+
 2026-12-27: `clone-snapshot-v1` is filed at `docs/plan/archive/clone-snapshot-v1`. The live board is blank. `p1` through `p9` stay done on that filed record.
 
 2026-12-26: During navigation, `git-mgr` logs `Trying to measure GtkLabel … for height of 1, but it needs at least 18`. Same address each time. That is one long-lived label asked for a width at a 1px height. The line height is 18px. Certify already passed. Recommendation: leave the layout until GTK Inspector names that label. Then only its parent should stop treating an unsettled height of 1 as a real measure. Do not strip every `.max(1)` guard.
